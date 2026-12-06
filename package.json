@@ -6,10 +6,10 @@
 	"homepage": "https://rec.so",
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/ever-co/ever-rec.git"
+		"url": "https://github.com/ever-co/rec.git"
 	},
 	"bugs": {
-		"url": "https://github.com/ever-co/ever-rec/issues"
+		"url": "https://github.com/ever-co/rec/issues"
 	},
 	"private": true,
 	"author": {
