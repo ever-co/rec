@@ -127,7 +127,7 @@ Before you begin, ensure you have the following installed:
 A mono-repo containing three main applications:
 
 ```
-ever-rec/
+rec/
 ├── apps/
 │   ├── api/          # API Server (NestJS)
 │   ├── portal/       # Web UI Portal
@@ -244,7 +244,7 @@ pnpm --version
 
 ```bash
 git clone https://github.com/ever-co/rec
-cd ever-rec
+cd rec
 ```
 
 3. **Install Dependencies**
@@ -569,7 +569,7 @@ You can also view a full list of our [contributors tracked by Github](https://gi
 
 ## ⭐ Star History
 
-[![Star History Chart](https://stats-github.ever.co/svg?repos=ever-co/rec&type=Date)](https://stats-github.ever.co/#ever-co/rec&Date)
+[![Star History Chart](https://stats-github.ever.co/svg?repos=ever-co/ever-rec&type=Date)](https://stats-github.ever.co/#ever-co/ever-rec&Date)
 
 ## ❤️ Powered By
 
