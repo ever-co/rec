@@ -47,7 +47,7 @@ describe('parseEverAppLinks', () => {
 
   it('ignores unknown ids, entries without "=" and links that are not http(s)', () => {
     const links = parseEverAppLinks(
-      'cloc=https://cloc.com,gauzy,=https://x.example,works=javascript:alert(1),teams=not a url,rec=ftp://rec.so',
+      'acme=https://acme.example,gauzy,=https://x.example,works=javascript:alert(1),teams=not a url,rec=ftp://rec.so',
     );
 
     expect(links.size).toBe(0);
