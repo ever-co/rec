@@ -8,7 +8,12 @@ export type EverAppId =
   | 'rec'
   | 'traduora'
   | 'demand'
-  | 'tech';
+  | 'tech'
+  | 'one'
+  | 'now'
+  | 'ops'
+  | 'pay'
+  | 'fire';
 
 /** The i18n key of the one line under an app's name (`everApps.lines.*` in i18n/locales). */
 export type EverAppLineKey = `everApps.lines.${EverAppId}`;
@@ -48,6 +53,13 @@ export const EVER_APP_ENTRIES: ReadonlyArray<EverAppEntry> = [
   { id: 'traduora', name: 'Ever Traduora', logo: '/ever-apps/traduora.png', lineKey: 'everApps.lines.traduora' },
   { id: 'demand', name: 'Ever Demand', logo: '/ever-apps/demand.svg', lineKey: 'everApps.lines.demand' },
   { id: 'tech', name: 'Ever Tech', logo: '/ever-apps/tech.svg', lineKey: 'everApps.lines.tech' },
+  // The apps born in Ever Labs, after the eight. Listed only where the build links them: the develop and stage builds
+  // do (k8s-build.yml), production does not yet. Ever Zero is a framework inside Ever One, not an app: never listed.
+  { id: 'one', name: 'Ever One', logo: '/ever-apps/one.svg', lineKey: 'everApps.lines.one' },
+  { id: 'now', name: 'Ever Now', logo: '/ever-apps/now.svg', lineKey: 'everApps.lines.now' },
+  { id: 'ops', name: 'Ever Ops', logo: '/ever-apps/ops.svg', lineKey: 'everApps.lines.ops' },
+  { id: 'pay', name: 'Ever Pay', logo: '/ever-apps/pay.svg', lineKey: 'everApps.lines.pay' },
+  { id: 'fire', name: 'Ever Fire', logo: '/ever-apps/fire.svg', lineKey: 'everApps.lines.fire' },
 ];
 
 const KNOWN_IDS = new Set<string>(EVER_APP_ENTRIES.map((entry) => entry.id));
