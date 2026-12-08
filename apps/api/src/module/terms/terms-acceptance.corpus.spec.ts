@@ -52,7 +52,7 @@ describe('Ever Rec terms corpus', () => {
   });
 
   it('falls back to the English texts for a locale with no translation (fr)', () => {
-    // @ever-co/legal 0.7.1 publishes the Ever Rec documents in English only.
+    // @ever-co/legal 0.8.0 publishes the Ever Rec documents in English only.
     const french = getRequiredTermsDocuments('fr');
 
     expect(
