@@ -239,6 +239,12 @@ jobs:
           echo "::add-mask::$secret"
           echo "REC_AUDIT_SECRET=$secret" >> "$GITHUB_ENV"
           key=$(openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 2>/dev/null)
+          # A runner masks a value line by line, and the in-cluster runner (act) prints every value that goes to GITHUB_ENV:
+          # mask each line of the key before it goes there. The BEGIN/END lines hold no key and stay, so that the in-cluster
+          # log filter (k8s-gitops apps/ci-builds/scripts/redact_log.py) still finds the block and removes it whole.
+          while IFS= read -r line; do
+            case "$line" in '' | -----*) ;; *) echo "::add-mask::$line" ;; esac
+          done <<< "$key"
           {
             echo 'REC_AUDIT_FIREBASE_KEY<<REC_AUDIT_KEY_END'
             echo "$key"
