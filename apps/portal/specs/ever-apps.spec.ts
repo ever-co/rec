@@ -15,8 +15,8 @@ const EVER_RUN =
   'demand=https://app.everdemand.co,rec=https://app.rec.so,traduora=https://app.traduora.co,tech=https://ever.tech';
 
 describe('EVER_APP_ENTRIES', () => {
-  it('lists the eight Ever apps in the shared in-app order, Ever Tech last', () => {
-    expect(EVER_APP_ENTRIES.map((app) => app.id)).toEqual([
+  it('lists the eight Ever apps in the shared in-app order, Ever Tech last of them', () => {
+    expect(EVER_APP_ENTRIES.slice(0, 8).map((app) => app.id)).toEqual([
       'platform',
       'works',
       'teams',
@@ -26,6 +26,11 @@ describe('EVER_APP_ENTRIES', () => {
       'demand',
       'tech',
     ]);
+  });
+
+  it('lists the apps born in Ever Labs after the eight, never Ever Zero', () => {
+    expect(EVER_APP_ENTRIES.slice(8).map((app) => app.id)).toEqual(['one', 'now', 'ops', 'pay', 'fire']);
+    expect(EVER_APP_ENTRIES.map((app) => app.id as string)).not.toContain('zero');
   });
 
   it('gives every app its full name, a local logo and a translated line', () => {
@@ -76,7 +81,7 @@ describe('buildEverAppSwitcher', () => {
     expect(buildEverAppSwitcher('rec=https://app.rec.so')).toBeNull();
   });
 
-  it('lists all eight apps for the Ever-run config, Rec current and not a link', () => {
+  it('lists all eight apps for the Ever-run (production) config, Rec current and not a link', () => {
     const model = buildEverAppSwitcher(EVER_RUN);
 
     expect(model?.apps).toHaveLength(8);
@@ -98,6 +103,21 @@ describe('buildEverAppSwitcher', () => {
     const model = buildEverAppSwitcher('works=https://app.ever.works');
 
     expect(model?.addUrl).toBeNull();
+  });
+
+  it('lists an app born in Ever Labs only when the build links it, after the eight', () => {
+    expect(buildEverAppSwitcher(EVER_RUN)?.apps.map((app) => app.id)).not.toContain('one');
+
+    const model = buildEverAppSwitcher(
+      `${EVER_RUN},pay=https://pay-app-dev.ever.co,fire=https://fire-dev.ever.co,zero=https://zero.example`,
+    );
+
+    expect(model?.apps.map((app) => app.id).slice(8)).toEqual(['pay', 'fire']);
+    expect(model?.apps.find((app) => app.id === 'pay')).toMatchObject({
+      url: 'https://pay-app-dev.ever.co/',
+      lineKey: 'everApps.lines.pay',
+      logo: '/ever-apps/pay.svg',
+    });
   });
 
   it('derives "+ Add" from the environment Platform link', () => {
