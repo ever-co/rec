@@ -115,8 +115,8 @@ importers:
         specifier: ^6.1.0
         version: 6.2.0
       axios:
-        specifier: ^0.30.2
-        version: 0.30.3
+        specifier: ^1.22.0
+        version: 1.22.0
       blob-to-stream:
         specifier: ^1.0.3
         version: 1.0.3
@@ -179,7 +179,7 @@ importers:
         version: 3.3.20
       nestjs-http-promise:
         specifier: ^4.0.0
-        version: 4.0.0(@nestjs/common@11.2.12(class-transformer@0.5.1)(class-validator@0.13.2)(reflect-metadata@0.2.2)(rxjs@7.8.2))(axios@0.30.3)(reflect-metadata@0.2.2)
+        version: 4.0.0(@nestjs/common@11.2.12(class-transformer@0.5.1)(class-validator@0.13.2)(reflect-metadata@0.2.2)(rxjs@7.8.2))(axios@1.22.0)(reflect-metadata@0.2.2)
       nestjs-twilio:
         specifier: ^2.2.1
         version: 2.2.1(@nestjs/common@11.2.12(class-transformer@0.5.1)(class-validator@0.13.2)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.12)(twilio@3.84.1)
@@ -657,8 +657,8 @@ importers:
         specifier: ^9.8.8
         version: 9.8.8
       axios:
-        specifier: ^0.30.2
-        version: 0.30.3
+        specifier: ^1.22.0
+        version: 1.22.0
       base64-arraybuffer:
         specifier: ^1.0.2
         version: 1.0.2
@@ -1132,8 +1132,8 @@ importers:
         specifier: ^4.21.3
         version: 4.24.16(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       axios:
-        specifier: ^0.26.0
-        version: 0.26.1
+        specifier: ^1.22.0
+        version: 1.22.0
       canvg:
         specifier: ^4.0.3
         version: 4.0.3
@@ -9588,9 +9588,6 @@ packages:
 
   axios@0.27.2:
     resolution: {integrity: sha512-t+yRIyySRTp/wua5xEr+z1q60QmLq8ABsS5O9Me1AsE5dfKqgnCFzwiCZZ/cGNd1lq4/7akDWMxdhVlucjmnOQ==}
-
-  axios@0.30.3:
-    resolution: {integrity: sha512-5/tmEb6TmE/ax3mdXBc/Mi6YdPGxQsv+0p5YlciXWt3PHIn0VamqCXhRMtScnwY3lbgSXLneOuXAKUhgmSRpwg==}
 
   axios@1.22.0:
     resolution: {integrity: sha512-lVasoE0YvI6ep7jo1dAsukB7lV6VO7uqQZv03ylIc4g7Y2Vamnl0Fim+EBPgp24gUPgqbDXRAMvynAW4KK119g==}
@@ -32531,9 +32528,9 @@ snapshots:
     dependencies:
       is-retry-allowed: 1.2.0
 
-  axios-retry@4.5.0(axios@0.30.3):
+  axios-retry@4.5.0(axios@1.22.0):
     dependencies:
-      axios: 0.30.3
+      axios: 1.22.0
       is-retry-allowed: 2.2.0
 
   axios@0.25.0:
@@ -32552,14 +32549,6 @@ snapshots:
     dependencies:
       follow-redirects: 1.16.3(debug@4.4.3)
       form-data: 4.0.7
-    transitivePeerDependencies:
-      - debug
-
-  axios@0.30.3:
-    dependencies:
-      follow-redirects: 1.16.3(debug@4.4.3)
-      form-data: 4.0.7
-      proxy-from-env: 1.1.0
     transitivePeerDependencies:
       - debug
 
@@ -40793,11 +40782,11 @@ snapshots:
 
   nerf-dart@1.0.0: {}
 
-  nestjs-http-promise@4.0.0(@nestjs/common@11.2.12(class-transformer@0.5.1)(class-validator@0.13.2)(reflect-metadata@0.2.2)(rxjs@7.8.2))(axios@0.30.3)(reflect-metadata@0.2.2):
+  nestjs-http-promise@4.0.0(@nestjs/common@11.2.12(class-transformer@0.5.1)(class-validator@0.13.2)(reflect-metadata@0.2.2)(rxjs@7.8.2))(axios@1.22.0)(reflect-metadata@0.2.2):
     dependencies:
       '@nestjs/common': 11.2.12(class-transformer@0.5.1)(class-validator@0.13.2)(reflect-metadata@0.2.2)(rxjs@7.8.2)
-      axios: 0.30.3
-      axios-retry: 4.5.0(axios@0.30.3)
+      axios: 1.22.0
+      axios-retry: 4.5.0(axios@1.22.0)
       reflect-metadata: 0.2.2
 
   nestjs-twilio@2.2.1(@nestjs/common@11.2.12(class-transformer@0.5.1)(class-validator@0.13.2)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.12)(twilio@3.84.1):
