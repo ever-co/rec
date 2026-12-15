@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { JwtModule, JwtModuleOptions } from '@nestjs/jwt';
+import { JwtModule, JwtModuleOptions, JwtSignOptions } from '@nestjs/jwt';
 import { SharedModule } from '../../services/shared/shared.module';
 import { FirebaseModule } from '../firebase';
 import { GauzyModule } from '../gauzy';
@@ -65,7 +65,10 @@ import { TermsAccountController } from './terms-account.controller';
             throw new Error('REC_JWT_SECRET environment variable is required');
           })(),
         signOptions: {
-          expiresIn: configService.get<string>('REC_JWT_EXPIRES_IN', '1h'),
+          expiresIn: configService.get<JwtSignOptions['expiresIn']>(
+            'REC_JWT_EXPIRES_IN',
+            '1h',
+          ),
           audience: configService.get<string>('REC_JWT_AUDIENCE', 'ever-rec'),
           issuer: configService.get<string>('REC_JWT_ISSUER', 'rec-service'),
         },
