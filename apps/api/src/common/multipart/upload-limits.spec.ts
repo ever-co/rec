@@ -68,10 +68,15 @@ describe('uploadOptions', () => {
     it.each([
       ['a field too many', 4, 2, 4, 'LIMIT_FIELD_COUNT'],
       ['a file too many', 3, 3, 4, 'LIMIT_FILE_COUNT'],
-      ['a file that reaches the size cap', 0, 1, 8, 'LIMIT_FILE_SIZE'],
+      ['a file one byte over the size cap', 0, 1, 9, 'LIMIT_FILE_SIZE'],
     ])('refuses %s', async (_name, fields, files, fileSize, code) => {
       const response = await send(fields, files, fileSize).expect(400);
       expect(response.text).toBe(code);
+    });
+
+    it('takes a file of exactly the size cap', async () => {
+      const response = await send(0, 1, 8).expect(200);
+      expect(response.text).toBe('ok');
     });
 
     it('refuses a field longer than the cap', async () => {
