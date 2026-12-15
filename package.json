@@ -101,7 +101,10 @@
 	"pnpm": {
 		"overrides": {
 			"@types/react": "18.2.67",
-			"@types/react-dom": "18.2.23"
+			"@types/react-dom": "18.2.23",
+			"@module-federation/dts-plugin>ws": "^8.23.2",
+			"eslint-config-next>@typescript-eslint/eslint-plugin": "^5.62.0",
+			"eslint-config-next>@typescript-eslint/parser": "^5.62.0"
 		}
 	}
 }
