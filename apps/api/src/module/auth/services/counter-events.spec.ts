@@ -3,8 +3,12 @@
  * `src/common/events/ever-counters.events.ts`): a user is counted once its creation is complete,
  * and deleting an account subtracts the bytes of its screenshots and videos.
  */
+import { Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { InMemoryFirebaseApp } from '../../../../test/support/in-memory-firebase';
+import {
+  FakeStorageFile,
+  InMemoryFirebaseApp,
+} from '../../../../test/support/in-memory-firebase';
 import {
   EVER_COUNTER_EVENTS,
   EverMediaEvent,
@@ -36,6 +40,8 @@ describe('account counter events', () => {
       deleted.push(event),
     );
   });
+
+  afterEach(() => jest.restoreAllMocks());
 
   it('counts a user saved by a complete sign-up at once', async () => {
     const users = new UserService(firebaseAdmin(), events);
@@ -84,6 +90,52 @@ describe('account counter events', () => {
     ]);
     expect([...firebase.bucket.objects.keys()]).toEqual([
       'users/uid-2/videos/kept.webm',
+    ]);
+  });
+
+  it('two deletions of an account at the same time subtract each file once', async () => {
+    for (let i = 0; i < 25; i++) {
+      firebase.bucket.objects.set(
+        `users/uid-1/screenshots/${i}.png`,
+        Buffer.alloc(10, 1),
+      );
+    }
+    const profiles = new UserProfileService(firebaseAdmin(), events);
+
+    await Promise.all([
+      profiles.deleteUserFiles('uid-1'),
+      profiles.deleteUserFiles('uid-1'),
+    ]);
+
+    const bytes = deleted.map((media: any) => media.bytes);
+    expect(bytes.reduce((sum, size) => sum + size, 0)).toBe(250);
+    expect(firebase.bucket.objects.size).toBe(0);
+  });
+
+  it('a file that cannot be deleted: the others go and are subtracted, and it is thrown', async () => {
+    const put = (name: string, size: number) =>
+      firebase.bucket.objects.set(name, Buffer.alloc(size, 1));
+    put('users/uid-1/screenshots/a.png', 1000);
+    put('users/uid-1/screenshots/b.png', 200);
+    // The id of this account starts with that of the deleted one.
+    put('users/uid-10/screenshots/c.png', 30);
+    const remove = FakeStorageFile.prototype.delete;
+    const failure = new Error('storage/unavailable');
+    jest
+      .spyOn(FakeStorageFile.prototype, 'delete')
+      .mockImplementation(async function (this: FakeStorageFile) {
+        if (this.name.endsWith('a.png')) throw failure;
+        return remove.call(this);
+      });
+    jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const profiles = new UserProfileService(firebaseAdmin(), events);
+
+    await expect(profiles.deleteUserFiles('uid-1')).rejects.toBe(failure);
+
+    expect(deleted).toEqual([{ kind: 'screenshot', bytes: 200 }]);
+    expect([...firebase.bucket.objects.keys()]).toEqual([
+      'users/uid-1/screenshots/a.png',
+      'users/uid-10/screenshots/c.png',
     ]);
   });
 });

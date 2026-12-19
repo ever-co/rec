@@ -1,6 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import type { AccountDeletionRun } from '../../../common/account-deletion-marks';
+import type {
+  AccountDeletionOutcome,
+  AccountDeletionRun,
+} from '../../../common/account-deletion-marks';
 import {
   ACCOUNT_EVENTS,
   AccountDeletedEvent,
@@ -188,7 +191,11 @@ export class AuthOrchestratorService {
    * The account is marked as being deleted from before that check until the deletion ended
    * (`AccountDeletionMarks`), so that a workspace the account creates meanwhile is either seen by
    * the check or undone by its creation. The mark goes when the account is kept; it stays for a day
-   * once the sign-in account is gone (also when a later step failed), or may be.
+   * once the sign-in account is gone, or may be.
+   *
+   * Once the sign-in account is gone the answer is a success, also when something else of the
+   * account could not be deleted: its owner can no longer sign in to delete it again, so the mark
+   * stays and the sweep finishes the deletion ({@link finishDeletion}).
    */
   async deleteUser(uid: string): Promise<IDataResponse> {
     let run: AccountDeletionRun;
@@ -197,13 +204,14 @@ export class AuthOrchestratorService {
     } catch (error: any) {
       return this.deletionFailed(uid, error);
     }
-    const { answer, signInKept } = await run.whileMarked(() =>
+    const { answer, outcome } = await run.whileMarked(() =>
       this.deleteMarkedUser(uid),
     );
     try {
-      await (signInKept ? run.callOff() : run.finish());
+      await run.end(outcome);
     } catch (error: any) {
-      // The answer stands: the mark stops counting by itself, a day after its last renewal.
+      // The answer stands: the mark stops counting by itself, a day after its last renewal, and the
+      // sweep then settles it.
       this.logger.warn(
         `The deletion mark of user ${uid} could not be updated`,
         error,
@@ -214,13 +222,13 @@ export class AuthOrchestratorService {
 
   /**
    * {@link deleteUser} for a caller that has marked the account itself (the deletion for Ever
-   * Platform): the caller renews the mark until this ends, and then calls it off only if
-   * `signInKept`: the sign-in account is known to be still there. Never throws.
+   * Platform): the caller renews the mark until this ends, and then ends it with the
+   * `outcome`. Never throws.
    */
   async deleteMarkedUser(
     uid: string,
-  ): Promise<{ answer: IDataResponse; signInKept: boolean }> {
-    let signInKept = true;
+  ): Promise<{ answer: IDataResponse; outcome: AccountDeletionOutcome }> {
+    let outcome: AccountDeletionOutcome = 'kept';
     try {
       this.logger.log(`Deleting user: ${uid}`);
 
@@ -236,60 +244,89 @@ export class AuthOrchestratorService {
           code: ACCOUNT_DELETION_REFUSED_WORKSPACE_ADMIN,
           workspaces: administered,
         });
-        return { answer, signInKept };
+        return { answer, outcome };
       }
 
       // Every step is waited for, also when one fails: the sign-in account may still go after
       // another step failed, and the mark must not be called off before that is known.
-      const steps = await Promise.allSettled([
+      const [signIn, ...media] = await Promise.allSettled([
         this.userService.deleteUser(uid),
-        this.sharedService.removeShared(uid),
-        this.userProfileService.deleteUserFiles(uid),
+        ...this.deleteMedia(uid),
       ]);
-      signInKept =
-        steps[0].status === 'rejected' &&
-        steps[0].reason instanceof SignInAccountKeptException;
-      for (const step of steps) {
-        if (step.status === 'rejected') throw step.reason;
+      if (signIn.status === 'rejected') {
+        const kept = signIn.reason instanceof SignInAccountKeptException;
+        outcome = kept ? 'kept' : 'unknown';
+        throw signIn.reason;
       }
+      outcome = await this.deleteTheRest(uid, media);
 
-      // The sign-in account is gone: the other modules remove what they keep for it (such as the
-      // Ever ID links), awaited here.
-      await this.emitAccountDeleted(uid);
-
-      // Only once the sign-in account is gone: a failed deletion keeps the record intact.
-      await this.userService.deleteUserRecord(uid);
-
-      this.eventEmitter.emit(
-        'analytics.track',
-        'User deleted! All user files deleted!',
-        { userId: uid },
-      );
-
-      this.logger.log(`User deleted successfully: ${uid}`);
-
-      return { answer: sendResponse(null), signInKept };
+      return { answer: sendResponse(null), outcome };
     } catch (error: any) {
-      return { answer: this.deletionFailed(uid, error), signInKept };
+      return { answer: this.deletionFailed(uid, error), outcome };
     }
+  }
+
+  /**
+   * Finishes a deletion that was left open: its process stopped, or it ended without deleting
+   * everything (see `AccountDeletionMarks.sweep`, which calls this). Deletes nothing unless Firebase
+   * confirms that the sign-in account is gone. Never throws.
+   */
+  async finishDeletion(uid: string): Promise<AccountDeletionOutcome> {
+    const exists = await this.userService.signInExists(uid);
+    if (exists === undefined) return 'unknown';
+    if (exists) return 'kept';
+    this.logger.log(`Finishing the deletion of user: ${uid}`);
+    return this.deleteTheRest(
+      uid,
+      await Promise.allSettled(this.deleteMedia(uid)),
+    );
+  }
+
+  /** Starts deleting the account's shares and files. */
+  private deleteMedia(uid: string): Promise<unknown>[] {
+    return [
+      this.sharedService.deleteShared(uid),
+      this.userProfileService.deleteUserFiles(uid),
+    ];
+  }
+
+  /**
+   * The last steps, only once the sign-in account is gone (an account that is kept keeps its
+   * record): what other modules keep for the account, such as its Ever ID links, and its record.
+   * They run also when deleting its shares or files (`media`) failed, since the record holds its
+   * e-mail and its stored OAuth tokens. Never throws: a failed step leaves the deletion `unfinished`.
+   */
+  private async deleteTheRest(
+    uid: string,
+    media: PromiseSettledResult<unknown>[],
+  ): Promise<'unfinished' | 'deleted'> {
+    const event: AccountDeletedEvent = { uid };
+    const others = await Promise.allSettled([
+      this.eventEmitter.emitAsync(ACCOUNT_EVENTS.deleted, event),
+      this.userService.deleteUserRecord(uid),
+    ]);
+    const failed = [...media, ...others].filter(
+      (step) => step.status === 'rejected',
+    );
+    if (failed.length) {
+      this.logger.error(
+        `User ${uid} is deleted, but something of it is left; the sweep tries again`,
+        failed.map((step) => step.reason),
+      );
+      return 'unfinished';
+    }
+    this.eventEmitter.emit(
+      'analytics.track',
+      'User deleted! All user files deleted!',
+      { userId: uid },
+    );
+    this.logger.log(`User deleted successfully: ${uid}`);
+    return 'deleted';
   }
 
   private deletionFailed(uid: string, error: any): IDataResponse {
     this.logger.error(`Failed to delete user: ${uid}`, error);
     return sendError('Error while trying to delete user or user files!', error);
-  }
-
-  /** Runs the handlers of {@link ACCOUNT_EVENTS.deleted}; a failure is logged, not thrown. */
-  private async emitAccountDeleted(uid: string): Promise<void> {
-    const event: AccountDeletedEvent = { uid };
-    try {
-      await this.eventEmitter.emitAsync(ACCOUNT_EVENTS.deleted, event);
-    } catch (error: any) {
-      this.logger.error(
-        `Failed to remove the data other modules keep for user: ${uid}`,
-        error,
-      );
-    }
   }
 
   // ==================== EMAIL METHODS ====================

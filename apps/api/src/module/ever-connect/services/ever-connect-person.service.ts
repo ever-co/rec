@@ -25,6 +25,7 @@ import {
 } from '../ever-connect.types';
 import {
   AccountDeletionMarks,
+  AccountDeletionOutcome,
   AccountDeletionRun,
 } from '../../../common/account-deletion-marks';
 import {
@@ -35,7 +36,6 @@ import {
   EVER_CONNECT_ACCOUNT_DELETER,
   EVER_CONNECT_CLOCK,
   EverConnectAccountDeleter,
-  EverConnectAccountDeletion,
   EverConnectClock,
 } from '../ever-connect.tokens';
 import { EverConnectAuditService } from './ever-connect-audit.service';
@@ -511,11 +511,11 @@ export class EverConnectPersonService {
         hold = await this.holdFor(uid);
       } catch (error) {
         // Nothing was deleted: the mark would only keep the account from creating workspaces
-        await run.callOff().catch(() => undefined);
+        await run.end('kept').catch(() => undefined);
         throw error;
       }
       if (hold) {
-        await run.callOff();
+        await run.end('kept');
         this.logger.warn(`A person's accounts were kept (${hold}).`);
         // Once one account is gone, the others are deleted as soon as nothing holds them.
         return started ? { ...pendingDeletion(), incomplete: true } : pendingDeletion();
@@ -537,26 +537,23 @@ export class EverConnectPersonService {
     uid: string,
     run: AccountDeletionRun,
   ): Promise<boolean> {
-    let ended: EverConnectAccountDeletion = {
-      deleted: false,
-      signInKept: true,
-    };
+    let outcome: AccountDeletionOutcome = 'kept';
     try {
-      ended = await run.whileMarked(() => deleter.delete(uid));
+      outcome = await run.whileMarked(() => deleter.delete(uid));
     } catch (error) {
       this.logger.warn(
         `A person's account could not be deleted (${errorCode(error)}).`,
       );
     }
     try {
-      await (ended.signInKept ? run.callOff() : run.finish());
+      await run.end(outcome);
     } catch (error) {
       // The mark stops counting by itself, a day after its last renewal.
       this.logger.warn(
         `An account deletion's mark could not be updated (${errorCode(error)}).`,
       );
     }
-    return ended.deleted;
+    return outcome === 'deleted';
   }
 
   /**

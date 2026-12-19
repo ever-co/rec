@@ -1,6 +1,7 @@
 import { Global, Logger, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ModuleRef } from '@nestjs/core';
+import type { AccountDeletionOutcome } from '../../common/account-deletion-marks';
 import { EVER_CONNECT_WORKSPACE_LINK_READER } from '../../common/ever-platform/tokens';
 import { EverInstanceModule } from '../ever-instance/ever-instance.module';
 import { EVER_CONNECT_OIDC_CONFIG } from '../ever-id/ever-id.tokens';
@@ -162,8 +163,7 @@ const logger = new Logger('EverConnect');
             require('../auth/services/auth-orchestrator.service');
           let accounts: {
             deleteMarkedUser(uid: string): Promise<{
-              answer: { status?: string };
-              signInKept: boolean;
+              outcome: AccountDeletionOutcome;
             }>;
           } | null = null;
           try {
@@ -178,8 +178,7 @@ const logger = new Logger('EverConnect');
             );
           }
           // EverConnectPersonService marked the account, and renews its mark until this ends.
-          const { answer, signInKept } = await accounts.deleteMarkedUser(uid);
-          return { deleted: answer?.status === 'success', signInKept };
+          return (await accounts.deleteMarkedUser(uid)).outcome;
         },
       }),
       inject: [ModuleRef],

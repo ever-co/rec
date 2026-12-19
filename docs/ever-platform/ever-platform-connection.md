@@ -160,7 +160,9 @@ e-mail address):
   and run again with the heartbeat; once it completes, Ever Platform receives `deleted`.
   While an account is being deleted, here or in *Settings* and with or without this connection, it
   carries a mark (`ever_connect/account_deletions/<uid>`): a workspace it creates meanwhile is undone.
-  The mark goes when the account is known to be kept, else a day after the deletion ended.
+  The mark goes when the account is known to be kept, else a day after the deletion ended. Once the
+  sign-in account is gone, the person can no longer delete it again, so Rec finishes the deletion
+  itself: every hour it deletes what is left of such an account, until nothing is.
 
 An Ever ID this installation does not know gets the receipt `no_account`. Each request is decided
 once (`ever_connect/person_requests/<id>`, kept 90 days after the answer): a request read again gets
