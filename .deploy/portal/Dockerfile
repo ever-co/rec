@@ -133,6 +133,10 @@ COPY --from=installer --chown=node:node /app/apps/portal/public ./apps/portal/pu
 # those pages answer 500 (ChunkLoadError).
 COPY --from=installer --chown=node:node /app/apps/portal/.next/server/chunks ./apps/portal/.next/server/chunks
 
+# Created as the node user: a folder that VOLUME creates belongs to root, and then no optimised image can be
+# cached (Next 16 logs EACCES for every image request).
+RUN mkdir -p ./apps/portal/.next/cache
+
 VOLUME /app/apps/portal/.next/cache
 
 WORKDIR /app/apps/portal
