@@ -31,7 +31,7 @@ describe('the mark of an account deletion', () => {
     const seen: any[][] = [];
     jest
       .spyOn(users, 'workspacesAdministeredBy')
-      .mockImplementation(async (uid: string) => {
+      .mockImplementation((uid: string) => {
         seen.push(marks());
         return check(uid);
       });
