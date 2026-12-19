@@ -137,7 +137,7 @@ describe('deleting an account while it creates a workspace', () => {
       {} as any,
       {} as any,
       new UserProfileService(firebaseAdmin as any, events),
-      { removeShared } as any,
+      { deleteShared: removeShared } as any,
       events,
       {} as any,
       {} as any,

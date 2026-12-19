@@ -43,7 +43,7 @@ describe('workspaces after a member deletes their account', () => {
       {} as any,
       {} as any,
       new UserProfileService(firebaseAdmin(), events),
-      { removeShared: async () => null } as any,
+      { deleteShared: async () => undefined } as any,
       events,
       {} as any,
       {} as any,

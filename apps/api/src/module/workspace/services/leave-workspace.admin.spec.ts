@@ -42,7 +42,7 @@ describe('leaving a workspace as its admin', () => {
       {} as any,
       {} as any,
       new UserProfileService(firebaseAdmin, events),
-      { removeShared: async () => null } as any,
+      { deleteShared: async () => undefined } as any,
       events,
       {} as any,
       {} as any,

@@ -285,7 +285,7 @@ export class AuthOrchestratorService {
   /** Starts deleting the account's shares and files. */
   private deleteMedia(uid: string): Promise<unknown>[] {
     return [
-      this.sharedService.removeShared(uid),
+      this.sharedService.deleteShared(uid),
       this.userProfileService.deleteUserFiles(uid),
     ];
   }
@@ -300,11 +300,12 @@ export class AuthOrchestratorService {
     uid: string,
     media: PromiseSettledResult<unknown>[],
   ): Promise<'unfinished' | 'deleted'> {
-    await this.emitAccountDeleted(uid);
-    const record = await Promise.allSettled([
+    const event: AccountDeletedEvent = { uid };
+    const others = await Promise.allSettled([
+      this.eventEmitter.emitAsync(ACCOUNT_EVENTS.deleted, event),
       this.userService.deleteUserRecord(uid),
     ]);
-    const failed = [...media, ...record].filter(
+    const failed = [...media, ...others].filter(
       (step) => step.status === 'rejected',
     );
     if (failed.length) {
@@ -326,19 +327,6 @@ export class AuthOrchestratorService {
   private deletionFailed(uid: string, error: any): IDataResponse {
     this.logger.error(`Failed to delete user: ${uid}`, error);
     return sendError('Error while trying to delete user or user files!', error);
-  }
-
-  /** Runs the handlers of {@link ACCOUNT_EVENTS.deleted}; a failure is logged, not thrown. */
-  private async emitAccountDeleted(uid: string): Promise<void> {
-    const event: AccountDeletedEvent = { uid };
-    try {
-      await this.eventEmitter.emitAsync(ACCOUNT_EVENTS.deleted, event);
-    } catch (error: any) {
-      this.logger.error(
-        `Failed to remove the data other modules keep for user: ${uid}`,
-        error,
-      );
-    }
   }
 
   // ==================== EMAIL METHODS ====================

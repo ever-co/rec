@@ -82,7 +82,7 @@ describe('deleting an account', () => {
       {} as any,
       {} as any,
       new UserProfileService(firebaseAdmin(), events),
-      { removeShared } as any,
+      { deleteShared: removeShared } as any,
       events,
       {} as any,
       {} as any,
@@ -110,7 +110,7 @@ describe('deleting an account', () => {
     failLinkLookup = false;
     failFiles = false;
     failSignInLookup = false;
-    removeShared.mockClear();
+    removeShared.mockReset().mockResolvedValue(null);
 
     firebase.authService.addUser({ uid: 'uid-1', email: 'one@example.test' });
     firebase.authService.addUser({ uid: 'uid-2', email: 'two@example.test' });
@@ -316,6 +316,33 @@ describe('deleting an account', () => {
       expect(marks()).toEqual([{ startedAt: START, deletedAt: START }]);
     });
 
+    it.each([
+      [
+        'Ever ID links',
+        () => (failLinkLookup = true),
+        () => (failLinkLookup = false),
+      ],
+      [
+        'shares',
+        () => removeShared.mockRejectedValue(new Error('database/unavailable')),
+        () => removeShared.mockReset().mockResolvedValue(null),
+      ],
+    ])('its %s: the sweep deletes them', async (_name, fail, recover) => {
+      fail();
+      expect((await orchestrator().deleteUser('uid-1')).status).toBe(
+        ResStatusEnum.success,
+      );
+      await sweep();
+      expect(marks()).toEqual([open]);
+
+      recover();
+      await sweep();
+
+      expectOnlyTheOtherUser();
+      expect(removeShared).toHaveBeenLastCalledWith('uid-1');
+      expect(marks()).toEqual([{ startedAt: START, deletedAt: START }]);
+    });
+
     it('its record: the sweep tries again until it is gone, however long that takes', async () => {
       const counted: unknown[] = [];
       events.on(EVER_COUNTER_EVENTS.userDeleted, (event) =>
@@ -356,6 +383,30 @@ describe('deleting an account', () => {
       await sweep();
       expectOnlyTheOtherUser();
       expect(marks()).toEqual([{ startedAt: START, deletedAt: now }]);
+    });
+
+    it('while the sweep looks: it leaves the mark that a deletion wrote meanwhile to the next sweep', async () => {
+      const users = new UserService(firebaseAdmin(), events);
+      const run = await users.markDeletion('uid-1');
+      now = START + ACCOUNT_DELETION_MARK_KEPT_MS + 1;
+      // The deletion was only silent for a day: it goes on right after the lookup found the account.
+      const lookup = firebase.authService.getUser.bind(firebase.authService);
+      jest
+        .spyOn(firebase.authService, 'getUser')
+        .mockImplementationOnce(async (uid: string) => {
+          const user = await lookup(uid);
+          await firebase.authService.deleteUser(uid);
+          await run.end('unfinished');
+          return user;
+        });
+
+      await sweep();
+      expect(marks()).toEqual([
+        { startedAt: START, aliveAt: now, unfinished: true },
+      ]);
+
+      await sweep();
+      expectOnlyTheOtherUser();
     });
 
     it('the sweep deletes nothing of an account that is still there, and it can create workspaces again', async () => {

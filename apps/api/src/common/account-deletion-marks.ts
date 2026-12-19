@@ -1,5 +1,6 @@
 import type * as admin from 'firebase-admin';
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { isDbKey } from './db-key';
 
 /**
@@ -140,8 +141,8 @@ export class AccountDeletionMarks {
    * sweep, however old it is, since it is all that still tells of the deletion.
    *
    * A deletion still running renews its mark, so it is left alone while a renewal reaches the
-   * database at least once a day: each mark is changed in a transaction that checks it again, and
-   * one renewed since it was read stays. Two processes may sweep at the same time: what is left of
+   * database at least once a day. Only the mark that was read is changed, in a transaction: one
+   * renewed or ended since then stays for the next sweep. Two processes may sweep at the same time: what is left of
    * an account can be deleted twice.
    */
   async sweep(
@@ -154,34 +155,42 @@ export class AccountDeletionMarks {
     for (const [uid, runs] of Object.entries(all)) {
       const marks = Object.entries(runs ?? {});
       for (const [run, mark] of marks) {
-        if (
-          isOver(mark, now) &&
-          (await this.settle(uid, run, isOver, null, now))
-        ) {
+        if (isOver(mark, now) && (await this.settle(uid, run, mark, null))) {
           removed += 1;
         }
       }
       const open = marks.filter(([, mark]) => isLeftOpen(mark, now));
-      if (!open.length) continue;
-      const outcome = await finish(uid);
-      if (outcome !== 'kept' && outcome !== 'deleted') continue;
-      for (const [run, { startedAt }] of open) {
-        const ended =
-          outcome === 'kept' ? null : { startedAt, deletedAt: this.clock() };
-        const settled = await this.settle(uid, run, isLeftOpen, ended, now);
-        if (settled && !ended) removed += 1;
-      }
+      if (open.length) removed += await this.finishOpen(uid, open, finish);
     }
     return removed;
   }
 
-  /** Writes `next` in place of the mark if `still` holds for it; answers whether it did. */
+  /** The part of {@link sweep} for the marks one account has left open. */
+  private async finishOpen(
+    uid: string,
+    open: [run: string, mark: AccountDeletionMark][],
+    finish: (uid: string) => Promise<AccountDeletionOutcome>,
+  ): Promise<number> {
+    const outcome = await finish(uid);
+    if (outcome !== 'kept' && outcome !== 'deleted') return 0;
+    let removed = 0;
+    for (const [run, mark] of open) {
+      const ended =
+        outcome === 'kept'
+          ? null
+          : { startedAt: mark.startedAt, deletedAt: this.clock() };
+      const settled = await this.settle(uid, run, mark, ended);
+      if (settled && !ended) removed += 1;
+    }
+    return removed;
+  }
+
+  /** Writes `next` in place of the mark if it is still the one that was `read`; answers whether it did. */
   private async settle(
     uid: string,
     run: string,
-    still: (mark: AccountDeletionMark, now: number) => boolean,
+    read: AccountDeletionMark,
     next: AccountDeletionMark | null,
-    now: number,
   ): Promise<boolean> {
     let found = false;
     const { committed } = await this.ref(
@@ -190,7 +199,7 @@ export class AccountDeletionMarks {
       found = current !== null;
       // Not read yet, or removed meanwhile: there is nothing to write over.
       if (current === null) return null;
-      return still(current, now) ? next : undefined;
+      return isDeepStrictEqual(current, read) ? next : undefined;
     });
     return committed && found;
   }

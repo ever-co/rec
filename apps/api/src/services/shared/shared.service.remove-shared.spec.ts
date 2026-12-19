@@ -1,7 +1,7 @@
 /**
  * Deleting an account removes the public links of its own images and videos. The removals are
- * waited for, and one that fails is logged: it is not left to end the process as an unhandled
- * rejection, and it does not keep the others from being removed.
+ * waited for, and one that fails does not keep the others from being removed. The deletion is told
+ * about it (`deleteShared`), so it can be tried again; `removeShared` only logs it.
  */
 import {
   FakeReference,
@@ -18,8 +18,8 @@ jest.mock('firebase-admin', () => ({
 
 describe('SharedService.removeShared', () => {
   let log: jest.SpyInstance;
-  const removeShared = () =>
-    new SharedService({ emit: jest.fn() } as any).removeShared('uid-1');
+  const service = () => new SharedService({ emit: jest.fn() } as any);
+  const removeShared = () => service().removeShared('uid-1');
 
   beforeEach(() => {
     log = jest.spyOn(console, 'log').mockImplementation(() => undefined);
@@ -64,7 +64,7 @@ describe('SharedService.removeShared', () => {
     expect(log).not.toHaveBeenCalled();
   });
 
-  it('logs a removal that fails and removes the others', async () => {
+  it('a removal that fails: the others are removed, then it is thrown, or logged by removeShared', async () => {
     const { remove } = FakeReference.prototype;
     const failure = new Error('database/unavailable');
     jest
@@ -74,11 +74,12 @@ describe('SharedService.removeShared', () => {
         return remove.call(this);
       });
 
-    await expect(removeShared()).resolves.toBeNull();
+    await expect(service().deleteShared('uid-1')).rejects.toBe(failure);
 
-    expect(log).toHaveBeenCalledWith(failure);
     expect(mockFirebase.db.dump('sharedVideos')).toEqual({
       v2: { uid: 'uid-2' },
     });
+    await expect(removeShared()).resolves.toBeNull();
+    expect(log).toHaveBeenCalledWith(failure);
   });
 });
