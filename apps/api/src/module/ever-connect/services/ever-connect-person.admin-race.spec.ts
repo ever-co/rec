@@ -16,14 +16,14 @@ import { ResStatusEnum } from '../../../enums/ResStatusEnum';
 import { WorkspaceMembersService } from '../../workspace/services/members.service';
 import { WorkspaceUtilitiesService } from '../../workspace/services/utilities.service';
 import { WorkspacesService } from '../../workspace/services/workspace.service';
-import { readEverConnectConfig } from '../ever-connect.config';
 import {
   ACCOUNT_DELETION_MARK_BEAT_MS,
   ACCOUNT_DELETION_MARK_KEPT_MS,
-  EVER_CONNECT_PATHS,
-} from '../ever-connect.types';
+  AccountDeletionMarks,
+} from '../../../common/account-deletion-marks';
+import { readEverConnectConfig } from '../ever-connect.config';
+import { EVER_CONNECT_PATHS } from '../ever-connect.types';
 import { EverConnectPersonService } from './ever-connect-person.service';
-import { EverConnectStoreService } from './ever-connect-store.service';
 
 let mockFirebase: InMemoryFirebaseApp;
 
@@ -88,13 +88,23 @@ function setup() {
     ),
     deleter,
   );
+  // What the user service asks for a creation, on this test's clock.
+  const accounts = new AccountDeletionMarks(
+    (path) => db.ref(path) as any,
+    () => undefined,
+    () => time.now,
+  );
+  const deletions = {
+    deletionStarted: (uid: string) => accounts.started(uid),
+    sweep: (now?: number) => accounts.sweep(now),
+  };
   const utilities = new WorkspaceUtilitiesService();
   const workspaces = new WorkspacesService(
     utilities,
     new WorkspaceMembersService(utilities),
     undefined,
     undefined,
-    person,
+    deletions,
   );
 
   // A member (not the admin) of someone else's workspace, with one Ever ID.
@@ -140,6 +150,7 @@ function setup() {
     hooks,
     time,
     person,
+    deletions,
     requestDeletion,
     createWorkspace,
     administered,
@@ -252,16 +263,15 @@ describe('a deletion for Ever Platform while the account creates a workspace', (
   it('created before the deletion ran its checks: the account is kept with its workspace', async () => {
     const t = setup();
     // The whole deletion runs after the creation wrote the workspace, before it reads the marks
-    const { deletionStarted } = EverConnectPersonService.prototype;
+    const { deletionStarted } = t.deletions;
     let deletion: Promise<void>;
-    jest.spyOn(t.person, 'deletionStarted').mockImplementation(async function (
-      this: EverConnectPersonService,
-      uid,
-    ) {
-      deletion ??= t.requestDeletion();
-      await deletion;
-      return deletionStarted.call(this, uid);
-    });
+    jest
+      .spyOn(t.deletions, 'deletionStarted')
+      .mockImplementation(async (uid) => {
+        deletion ??= t.requestDeletion();
+        await deletion;
+        return deletionStarted(uid);
+      });
 
     const created = await t.createWorkspace();
 
@@ -296,7 +306,7 @@ describe('a deletion for Ever Platform while the account creates a workspace', (
     expect(t.deleter.delete).not.toHaveBeenCalled();
     expect(t.marks()).toBeNull();
     // Nothing stops the account from creating another one.
-    expect(await t.person.deletionStarted(UID)).toBe(false);
+    expect(await t.deletions.deletionStarted(UID)).toBe(false);
   });
 
   it('a last check that fails leaves no mark, and the account can still create workspaces', async () => {
@@ -318,7 +328,6 @@ describe('a deletion for Ever Platform while the account creates a workspace', (
   it('created while a slow deletion runs past a day: the mark is still there, the workspace is undone', async () => {
     const t = setup();
     const beats = captureBeats();
-    const store = new EverConnectStoreService(mockFirebase as any);
     let created!: Awaited<ReturnType<typeof t.createWorkspace>>;
     let swept = -1;
     t.hooks.beforeDelete = async () => {
@@ -328,7 +337,7 @@ describe('a deletion for Ever Platform while the account creates a workspace', (
         beats.forEach((beat) => beat());
         await settle();
       }
-      swept = await store.sweepAccountDeletions(t.time.now);
+      swept = await t.deletions.sweep();
       created = await t.createWorkspace();
     };
 
@@ -344,7 +353,6 @@ describe('a deletion for Ever Platform while the account creates a workspace', (
   it('a mark renewed between the sweep reading it and removing it stays', async () => {
     const t = setup();
     const beats = captureBeats();
-    const store = new EverConnectStoreService(mockFirebase as any);
     const { get } = FakeReference.prototype;
     let swept = -1;
     let created!: Awaited<ReturnType<typeof t.createWorkspace>>;
@@ -361,7 +369,7 @@ describe('a deletion for Ever Platform while the account creates a workspace', (
           }
           return read;
         });
-      swept = await store.sweepAccountDeletions(t.time.now);
+      swept = await t.deletions.sweep();
       (FakeReference.prototype.get as jest.Mock).mockRestore();
       created = await t.createWorkspace();
     };
@@ -377,7 +385,6 @@ describe('a deletion for Ever Platform while the account creates a workspace', (
   it('renewals that fail for a day: the sweep takes the mark, the next renewal puts it back whole', async () => {
     const t = setup();
     const beats = captureBeats();
-    const store = new EverConnectStoreService(mockFirebase as any);
     const warn = jest.spyOn((t.person as any).logger, 'warn');
     let restored: unknown;
     let swept = -1;
@@ -392,13 +399,13 @@ describe('a deletion for Ever Platform while the account creates a workspace', (
         beats.forEach((beat) => beat());
         await settle();
       }
-      swept = await store.sweepAccountDeletions(t.time.now);
+      swept = await t.deletions.sweep();
       renewal.mockImplementation(update);
       t.time.now += ACCOUNT_DELETION_MARK_BEAT_MS;
       beats.forEach((beat) => beat());
       await settle();
       restored = Object.values(t.marks());
-      kept = await store.sweepAccountDeletions(t.time.now);
+      kept = await t.deletions.sweep();
     };
 
     await t.requestDeletion();
@@ -459,7 +466,7 @@ describe('a deletion for Ever Platform while the account creates a workspace', (
     const t = setup();
     failWorkspaceRemovals();
     jest
-      .spyOn(t.person, 'deletionStarted')
+      .spyOn(t.deletions, 'deletionStarted')
       .mockRejectedValue(new Error('database unavailable'));
     const error = jest.spyOn(Logger.prototype, 'error').mockImplementation();
 
@@ -473,21 +480,18 @@ describe('a deletion for Ever Platform while the account creates a workspace', (
     const t = setup();
     await t.requestDeletion();
 
-    expect(await t.person.deletionStarted(UID)).toBe(true);
+    expect(await t.deletions.deletionStarted(UID)).toBe(true);
     expect(Object.values(t.marks())).toEqual([
       { startedAt: NOW, deletedAt: NOW },
     ]);
 
-    const store = new EverConnectStoreService(mockFirebase as any);
+    expect(await t.deletions.sweep(NOW + ACCOUNT_DELETION_MARK_KEPT_MS)).toBe(
+      0,
+    );
     expect(
-      await store.sweepAccountDeletions(NOW + ACCOUNT_DELETION_MARK_KEPT_MS),
-    ).toBe(0);
-    expect(
-      await store.sweepAccountDeletions(
-        NOW + ACCOUNT_DELETION_MARK_KEPT_MS + 1,
-      ),
+      await t.deletions.sweep(NOW + ACCOUNT_DELETION_MARK_KEPT_MS + 1),
     ).toBe(1);
     expect(t.marks()).toBeNull();
-    expect(await t.person.deletionStarted(UID)).toBe(false);
+    expect(await t.deletions.deletionStarted(UID)).toBe(false);
   });
 });

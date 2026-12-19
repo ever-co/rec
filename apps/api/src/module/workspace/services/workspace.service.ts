@@ -38,11 +38,10 @@ import {
   storedMediaUnder,
 } from '../../../common/events/ever-counters.events';
 import {
-  EVER_CONNECT_ACCOUNT_DELETIONS,
   EVER_CONNECT_WORKSPACE_LINK_READER,
-  EverConnectAccountDeletions,
   EverConnectWorkspaceLinkReader,
 } from '../../../common/ever-platform/tokens';
+import { UserService } from '../../auth/services/user.service';
 
 @Injectable()
 export class WorkspacesService {
@@ -57,10 +56,10 @@ export class WorkspacesService {
     @Optional()
     @Inject(EVER_CONNECT_WORKSPACE_LINK_READER)
     private readonly everLinks?: EverConnectWorkspaceLinkReader,
-    // Present only when the optional Ever Platform connection module is loaded.
-    @Optional()
-    @Inject(EVER_CONNECT_ACCOUNT_DELETIONS)
-    private readonly accountDeletions?: EverConnectAccountDeletions,
+    // Not `@Optional()`: without it the API does not start, rather than creating workspaces for
+    // accounts being deleted. Left out only by tests that create no workspace.
+    @Inject(UserService)
+    private readonly accountDeletions?: Pick<UserService, 'deletionStarted'>,
   ) {
     this.config = {
       action: 'read',
@@ -155,10 +154,10 @@ export class WorkspacesService {
           addUserWorkspaceId(uid, workspaceId),
         ]);
         // The creator becomes the workspace's admin. Asked only once the workspace is written: a
-        // deletion of the account that Ever Platform asked for marks the account before it checks
-        // whether the account administers a workspace, so either it sees this workspace (and keeps
-        // the account) or this sees its mark, and the workspace is undone (also when the mark
-        // could not be read).
+        // deletion of the account (by its owner, or asked for by Ever Platform) marks the account
+        // before it checks whether the account administers a workspace, so either it sees this
+        // workspace (and keeps the account) or this sees its mark, and the workspace is undone
+        // (also when the mark could not be read).
         // The workspace goes first: the deletion finds what the account administers through the
         // account's list, so the list keeps the id while the workspace may still be there.
         const undo = async () => {

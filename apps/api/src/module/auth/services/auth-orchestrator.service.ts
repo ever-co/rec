@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import type { AccountDeletionRun } from '../../../common/account-deletion-marks';
 import {
   ACCOUNT_EVENTS,
   AccountDeletedEvent,
@@ -183,8 +184,48 @@ export class AuthOrchestratorService {
    * with status `error`, the message naming the workspaces and `error.code` `workspace_admin`,
    * while the account is the admin of any workspace; nothing is deleted then (the route answers
    * it with HTTP 409).
+   *
+   * The account is marked as being deleted from before that check until the deletion ended
+   * (`AccountDeletionMarks`), so that a workspace the account creates meanwhile is either seen by
+   * the check or undone by its creation. The mark goes when the account is kept; it stays for a day
+   * once the sign-in account is gone, also when a later step failed. `marked`: the caller has
+   * marked the account itself and keeps that mark renewed, so no second one is set.
    */
-  async deleteUser(uid: string): Promise<IDataResponse> {
+  async deleteUser(
+    uid: string,
+    { marked = false }: { marked?: boolean } = {},
+  ): Promise<IDataResponse> {
+    if (marked) return (await this.deleteMarkedUser(uid)).answer;
+
+    let run: AccountDeletionRun;
+    try {
+      run = await this.userService.markDeletion(uid);
+    } catch (error: any) {
+      return this.deletionFailed(uid, error);
+    }
+    const { answer, signInDeleted } = await run.whileMarked(() =>
+      this.deleteMarkedUser(uid),
+    );
+    try {
+      await (signInDeleted ? run.finish() : run.callOff());
+    } catch (error: any) {
+      // The answer stands: the mark stops counting by itself, a day after its last renewal.
+      this.logger.warn(
+        `The deletion mark of user ${uid} could not be updated`,
+        error,
+      );
+    }
+    return answer;
+  }
+
+  /**
+   * The check and the deletion of an account marked as being deleted; never throws. Answers also
+   * whether the sign-in account is gone, so whether the account must still not become an admin.
+   */
+  private async deleteMarkedUser(
+    uid: string,
+  ): Promise<{ answer: IDataResponse; signInDeleted: boolean }> {
+    let signInDeleted = false;
     try {
       this.logger.log(`Deleting user: ${uid}`);
 
@@ -196,17 +237,24 @@ export class AuthOrchestratorService {
         this.logger.warn(
           `User not deleted: ${uid} is the admin of ${administered.length} workspace(s)`,
         );
-        return sendError(workspaceAdminRefusal(administered), {
+        const answer = sendError(workspaceAdminRefusal(administered), {
           code: ACCOUNT_DELETION_REFUSED_WORKSPACE_ADMIN,
           workspaces: administered,
         });
+        return { answer, signInDeleted };
       }
 
-      await Promise.all([
+      // Every step is waited for, also when one fails: the sign-in account may still go after
+      // another step failed, and the mark must not be called off before that is known.
+      const steps = await Promise.allSettled([
+        this.userService.deleteUser(uid),
         this.sharedService.removeShared(uid),
         this.userProfileService.deleteUserFiles(uid),
-        this.userService.deleteUser(uid),
       ]);
+      signInDeleted = steps[0].status === 'fulfilled';
+      for (const step of steps) {
+        if (step.status === 'rejected') throw step.reason;
+      }
 
       // The sign-in account is gone: the other modules remove what they keep for it (such as the
       // Ever ID links), awaited here.
@@ -223,14 +271,15 @@ export class AuthOrchestratorService {
 
       this.logger.log(`User deleted successfully: ${uid}`);
 
-      return sendResponse(null);
+      return { answer: sendResponse(null), signInDeleted };
     } catch (error: any) {
-      this.logger.error(`Failed to delete user: ${uid}`, error);
-      return sendError(
-        'Error while trying to delete user or user files!',
-        error,
-      );
+      return { answer: this.deletionFailed(uid, error), signInDeleted };
     }
+  }
+
+  private deletionFailed(uid: string, error: any): IDataResponse {
+    this.logger.error(`Failed to delete user: ${uid}`, error);
+    return sendError('Error while trying to delete user or user files!', error);
   }
 
   /** Runs the handlers of {@link ACCOUNT_EVENTS.deleted}; a failure is logged, not thrown. */

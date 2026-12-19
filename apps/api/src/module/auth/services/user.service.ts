@@ -6,6 +6,10 @@ import { IUser } from '../../../interfaces/IUser';
 import { FirebaseAdminService } from '../../firebase/services/firebase-admin.service';
 import { Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import {
+  AccountDeletionMarks,
+  AccountDeletionRun,
+} from '../../../common/account-deletion-marks';
 import { EVER_COUNTER_EVENTS } from '../../../common/events/ever-counters.events';
 import {
   AdministeredWorkspace,
@@ -34,6 +38,11 @@ export interface ICreateUserData {
 export class UserService {
   private readonly logger = new Logger(UserService.name);
   private readonly rootDb = 'users';
+  private readonly deletionMarks = new AccountDeletionMarks(
+    (path) => this.firebaseAdminService.getDatabaseRef(path),
+    (error) =>
+      this.logger.warn("An account deletion's mark was not renewed", error),
+  );
 
   constructor(
     private readonly firebaseAdminService: FirebaseAdminService,
@@ -176,6 +185,24 @@ export class UserService {
       this.logger.error(`Failed to update user: ${uid}`, error);
       throw new BadRequestException('Failed to update user');
     }
+  }
+
+  /**
+   * Marks the account as being deleted, before the deletion checks what the account administers
+   * ({@link AccountDeletionMarks}): a workspace created meanwhile is undone.
+   */
+  markDeletion(uid: string): Promise<AccountDeletionRun> {
+    return this.deletionMarks.start(uid);
+  }
+
+  /** Whether a deletion of the account has started, whoever asked for it, and was not called off. */
+  deletionStarted(uid: string): Promise<boolean> {
+    return this.deletionMarks.started(uid);
+  }
+
+  /** Removes the account deletion marks that no longer count; answers how many. */
+  sweepDeletionMarks(): Promise<number> {
+    return this.deletionMarks.sweep();
   }
 
   /**
