@@ -6,13 +6,17 @@ import {
 } from '@nestjs/common';
 import { UserService } from './user.service';
 
-/** How often the expired account deletion marks are cleared. */
+/** The first sweep comes soon after the start, so a process that restarts often sweeps too. */
+export const ACCOUNT_DELETION_FIRST_SWEEP_MS = 60 * 1000;
+
+/** How often the expired account deletion marks are cleared after that. */
 export const ACCOUNT_DELETION_SWEEP_MS = 3600 * 1000;
 
 /**
- * Clears the expired account deletion marks (`AccountDeletionMarks.sweep`) every hour, in every API
- * process and whether or not the Ever Platform connection is loaded: nothing about a deleted
- * account is kept longer than its mark counts. A mark removed twice, or renewed meanwhile, is fine.
+ * Clears the expired account deletion marks (`AccountDeletionMarks.sweep`) a minute after the start
+ * and then every hour, in every API process and whether or not the Ever Platform connection is
+ * loaded. An expired mark no longer counts; this only keeps the ids of deleted accounts from
+ * staying in the database. A mark removed twice, or renewed meanwhile, is fine.
  */
 @Injectable()
 export class AccountDeletionSweepService
@@ -20,20 +24,27 @@ export class AccountDeletionSweepService
 {
   private readonly logger = new Logger(AccountDeletionSweepService.name);
   private timer: NodeJS.Timeout | null = null;
+  private stopped = false;
 
   constructor(private readonly userService: UserService) {}
 
   onApplicationBootstrap(): void {
-    this.timer = setInterval(
-      () => void this.sweep(),
-      ACCOUNT_DELETION_SWEEP_MS,
-    );
-    this.timer.unref?.();
+    this.schedule(ACCOUNT_DELETION_FIRST_SWEEP_MS);
   }
 
   onModuleDestroy(): void {
-    if (this.timer) clearInterval(this.timer);
+    this.stopped = true;
+    if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+  }
+
+  private schedule(delayMs: number): void {
+    if (this.stopped) return;
+    this.timer = setTimeout(async () => {
+      await this.sweep();
+      this.schedule(ACCOUNT_DELETION_SWEEP_MS);
+    }, delayMs);
+    this.timer.unref?.();
   }
 
   /** One sweep; a failed one is logged and left to the next. */

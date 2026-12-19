@@ -85,7 +85,8 @@ export class AccountDeletionMarks {
         }
       },
       callOff: () => mark.remove(),
-      finish: () => mark.update({ deletedAt: this.clock() }),
+      // The whole mark again, as a renewal does: without its start it would not count.
+      finish: () => mark.update({ ...begun, deletedAt: this.clock() }),
     };
   }
 

@@ -57,7 +57,7 @@ export class WorkspacesService {
     @Inject(EVER_CONNECT_WORKSPACE_LINK_READER)
     private readonly everLinks?: EverConnectWorkspaceLinkReader,
     // Not `@Optional()`: without it the API does not start, rather than creating workspaces for
-    // accounts being deleted. Left out only by tests that create no workspace.
+    // accounts being deleted. Only tests that delete no account leave it out.
     @Inject(UserService)
     private readonly accountDeletions?: Pick<UserService, 'deletionStarted'>,
   ) {
@@ -148,8 +148,10 @@ export class WorkspacesService {
           created: Date.now(),
         };
         // The id joins the user's list in a transaction on the list: a write of the list read above
-        // would drop a workspace created or joined meanwhile.
-        await Promise.all([
+        // would drop a workspace created or joined meanwhile. Both writes are waited for: a deletion
+        // that removes the account's record meanwhile cancels the one on the list, and the workspace
+        // must then be undone, not left.
+        const writes = await Promise.allSettled([
           workspaceRef.set(newWorkspace),
           addUserWorkspaceId(uid, workspaceId),
         ]);
@@ -157,13 +159,12 @@ export class WorkspacesService {
         // deletion of the account (by its owner, or asked for by Ever Platform) marks the account
         // before it checks whether the account administers a workspace, so either it sees this
         // workspace (and keeps the account) or this sees its mark, and the workspace is undone
-        // (also when the mark could not be read).
+        // (also when the mark could not be read, or one of the two writes failed).
         // The workspace goes first: the deletion finds what the account administers through the
         // account's list, so the list keeps the id while the workspace may still be there.
         const undo = async () => {
           try {
             await workspaceRef.remove();
-            await removeUserWorkspaceId(uid, workspaceId);
           } catch (error) {
             // Left for an operator: the deletion may already be past its last check, and then the
             // account goes while this workspace still names it as admin.
@@ -172,12 +173,22 @@ export class WorkspacesService {
             );
             throw error;
           }
+          // The workspace is gone, so an id left in the list is only skipped (getUserWorkspaces).
+          await removeUserWorkspaceId(uid, workspaceId).catch((error) =>
+            this.logger.warn(
+              `An undone workspace was not taken out of its creator's list (workspace ${workspaceId}).`,
+              error,
+            ),
+          );
         };
         let deleting = false;
         try {
+          for (const write of writes) {
+            if (write.status === 'rejected') throw write.reason;
+          }
           deleting = !!(await this.accountDeletions?.deletionStarted(uid));
         } catch (error) {
-          // The read's error is the one reported, whether or not the undo went through.
+          // This error is the one reported, whether or not the undo went through.
           await undo().catch(() => undefined);
           throw error;
         }

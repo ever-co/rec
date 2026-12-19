@@ -35,6 +35,7 @@ import {
   EVER_CONNECT_ACCOUNT_DELETER,
   EVER_CONNECT_CLOCK,
   EverConnectAccountDeleter,
+  EverConnectAccountDeletion,
   EverConnectClock,
 } from '../ever-connect.tokens';
 import { EverConnectAuditService } from './ever-connect-audit.service';
@@ -477,7 +478,8 @@ export class EverConnectPersonService {
    * run again on an account it already partly deleted.
    *
    * Each account is marked as being deleted ({@link AccountDeletionMarks}) before that last check, and
-   * the mark is removed only when the account is kept. A workspace created for the account at the
+   * the mark is removed only when the account is kept, also when its deletion failed: the next run
+   * marks and checks it again. A workspace created for the account at the
    * same time checks the mark once it wrote the workspace, and undoes it when the mark is there:
    * either this check sees the new workspace (the account is kept), or the creation sees the mark
    * (the workspace is undone). While Rec's deletion of the account runs, the mark is renewed, so the
@@ -519,32 +521,42 @@ export class EverConnectPersonService {
         return started ? { ...pendingDeletion(), incomplete: true } : pendingDeletion();
       }
       started = true;
-      // Not done: the mark stays while the deletion is still under way (run again later).
       if (!(await this.deleteWhileMarked(deleter, uid, run))) {
         return { ...pendingDeletion(), incomplete: true };
       }
-      await run.finish();
     }
     return { result: 'deleted' };
   }
 
   /**
-   * Runs Rec's deletion of the account and renews its mark meanwhile (see {@link deleteAccounts});
-   * answers whether the account was deleted.
+   * Runs Rec's deletion of the account, renews its mark meanwhile and then settles it (see
+   * {@link deleteAccounts}); answers whether the deletion completed.
    */
   private async deleteWhileMarked(
     deleter: EverConnectAccountDeleter,
     uid: string,
     run: AccountDeletionRun,
   ): Promise<boolean> {
+    let ended: EverConnectAccountDeletion = {
+      deleted: false,
+      signInDeleted: false,
+    };
     try {
-      return await run.whileMarked(() => deleter.delete(uid));
+      ended = await run.whileMarked(() => deleter.delete(uid));
     } catch (error) {
       this.logger.warn(
         `A person's account could not be deleted (${errorCode(error)}).`,
       );
-      return false;
     }
+    try {
+      await (ended.signInDeleted ? run.finish() : run.callOff());
+    } catch (error) {
+      // The mark stops counting by itself, a day after its last renewal.
+      this.logger.warn(
+        `An account deletion's mark could not be updated (${errorCode(error)}).`,
+      );
+    }
+    return ended.deleted;
   }
 
   /**

@@ -73,7 +73,7 @@ function setup(env: Record<string, string> = {}) {
   const deleter = {
     delete: jest.fn(async (uid: string) => {
       await db.ref(`users/${uid}`).remove();
-      return true;
+      return { deleted: true, signInDeleted: true };
     }),
   };
   const service = new EverConnectPersonService(
@@ -289,7 +289,10 @@ describe('a person deletion request', () => {
 
   it('switched on, and the account deletion does not complete: pending now, run again with the heartbeat, then deleted', async () => {
     const t = setup({ EVER_CONNECT_PERSON_DELETION_ENABLED: 'true' });
-    t.deleter.delete.mockResolvedValueOnce(false);
+    t.deleter.delete.mockResolvedValueOnce({
+      deleted: false,
+      signInDeleted: false,
+    });
     await t.service.onDeletionRequested(t.request('job-d5'));
     expect(t.acks).toEqual([{ job_id: 'job-d5', ...PENDING_DELETION }]);
     expect(t.stored('job-d5').incomplete).toBe(true);
@@ -346,7 +349,10 @@ describe('a person deletion request', () => {
 
   it('a pending answer whose deletion finished while it was being sent does not hide the final one', async () => {
     const t = setup({ EVER_CONNECT_PERSON_DELETION_ENABLED: 'true' });
-    t.deleter.delete.mockResolvedValueOnce(false);
+    t.deleter.delete.mockResolvedValueOnce({
+      deleted: false,
+      signInDeleted: false,
+    });
     // While the pending answer is on its way, the heartbeat finishes the deletion (and its own
     // final answer does not get through).
     t.hooks.onAck = async (body) => {
@@ -391,7 +397,10 @@ describe('a person deletion request', () => {
 
   it('the sweep keeps a deletion still to finish, so the heartbeat can finish it later', async () => {
     const t = setup({ EVER_CONNECT_PERSON_DELETION_ENABLED: 'true' });
-    t.deleter.delete.mockResolvedValueOnce(false);
+    t.deleter.delete.mockResolvedValueOnce({
+      deleted: false,
+      signInDeleted: false,
+    });
     await t.service.onDeletionRequested(t.request('job-d8'));
     expect(t.stored('job-d8').incomplete).toBe(true);
     const done = t.stored('job-d8');

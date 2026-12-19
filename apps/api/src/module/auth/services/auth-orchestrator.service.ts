@@ -179,7 +179,7 @@ export class AuthOrchestratorService {
   }
 
   /**
-   * Deletes the account (`DELETE /api/v1/auth/user`, and the deletion Ever Platform asks for): its
+   * Deletes the account (`DELETE /api/v1/auth/user`): its
    * shares, its files, its sign-in account, what other modules keep for it and its record. Refused
    * with status `error`, the message naming the workspaces and `error.code` `workspace_admin`,
    * while the account is the admin of any workspace; nothing is deleted then (the route answers
@@ -188,15 +188,9 @@ export class AuthOrchestratorService {
    * The account is marked as being deleted from before that check until the deletion ended
    * (`AccountDeletionMarks`), so that a workspace the account creates meanwhile is either seen by
    * the check or undone by its creation. The mark goes when the account is kept; it stays for a day
-   * once the sign-in account is gone, also when a later step failed. `marked`: the caller has
-   * marked the account itself and keeps that mark renewed, so no second one is set.
+   * once the sign-in account is gone, also when a later step failed.
    */
-  async deleteUser(
-    uid: string,
-    { marked = false }: { marked?: boolean } = {},
-  ): Promise<IDataResponse> {
-    if (marked) return (await this.deleteMarkedUser(uid)).answer;
-
+  async deleteUser(uid: string): Promise<IDataResponse> {
     let run: AccountDeletionRun;
     try {
       run = await this.userService.markDeletion(uid);
@@ -219,10 +213,11 @@ export class AuthOrchestratorService {
   }
 
   /**
-   * The check and the deletion of an account marked as being deleted; never throws. Answers also
-   * whether the sign-in account is gone, so whether the account must still not become an admin.
+   * {@link deleteUser} for a caller that has marked the account itself (the deletion for Ever
+   * Platform): the caller renews the mark until this ends, and then calls it off unless
+   * `signInDeleted`. Never throws.
    */
-  private async deleteMarkedUser(
+  async deleteMarkedUser(
     uid: string,
   ): Promise<{ answer: IDataResponse; signInDeleted: boolean }> {
     let signInDeleted = false;
@@ -251,7 +246,9 @@ export class AuthOrchestratorService {
         this.sharedService.removeShared(uid),
         this.userProfileService.deleteUserFiles(uid),
       ]);
-      signInDeleted = steps[0].status === 'fulfilled';
+      signInDeleted =
+        steps[0].status === 'fulfilled' ||
+        (await this.userService.isSignInDeleted(uid));
       for (const step of steps) {
         if (step.status === 'rejected') throw step.reason;
       }

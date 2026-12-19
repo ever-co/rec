@@ -35,11 +35,21 @@ export const EVER_CONNECT_WORKSPACE_CREATOR = Symbol(
 /**
  * Deletes a Rec account by Rec's own account deletion (the routine behind `DELETE
  * /api/v1/auth/user`): its shares, its files, its sign-in account, its Ever ID links and its
- * record. Answers `false` when the deletion did not complete (it can be run again).
+ * record. It is called for an account marked as being deleted (`AccountDeletionMarks`), and throws
+ * only when it did not start.
  */
 export interface EverConnectAccountDeleter {
-  delete(uid: string): Promise<boolean>;
+  delete(uid: string): Promise<EverConnectAccountDeletion>;
 }
+
+/** How a deletion of an account ended. */
+export interface EverConnectAccountDeletion {
+  /** `false` when it did not complete (it can be run again). */
+  deleted: boolean;
+  /** Whether the sign-in account is gone, which it can be although a later step failed. */
+  signInDeleted: boolean;
+}
+
 export const EVER_CONNECT_ACCOUNT_DELETER = Symbol(
   'ever connect account deleter',
 );

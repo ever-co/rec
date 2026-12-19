@@ -226,6 +226,19 @@ export class UserService {
   }
 
   /**
+   * Whether the sign-in account is gone although deleting it failed: the deletion can reach
+   * Firebase and only its answer get lost. `false` when that cannot be told either.
+   */
+  async isSignInDeleted(uid: string): Promise<boolean> {
+    try {
+      await this.firebaseAdminService.getUser(uid);
+      return false;
+    } catch (error) {
+      return error?.code === 'auth/user-not-found';
+    }
+  }
+
+  /**
    * Delete the user's database record `users/<uid>`: the email, the display name, the screenshot
    * and video records and the stored OAuth tokens (Google Drive, Dropbox, Jira). Workspaces,
    * shares and other users' data are not touched.

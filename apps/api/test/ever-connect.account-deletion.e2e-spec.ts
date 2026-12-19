@@ -4,6 +4,7 @@
  * Platform (a person's deletion request), which runs the same deletion. Each marks the account once
  * as being deleted, before anything is checked or deleted, and leaves no mark on an account it kept.
  */
+import { Logger } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { ACCOUNT_DELETIONS_PATH } from '../src/common/account-deletion-marks';
 import { UserService } from '../src/module/auth/services/user.service';
@@ -102,22 +103,32 @@ describe('the mark of an account deletion', () => {
     jest
       .spyOn(t.get<EverConnectClientService>(EverConnectClientService), 'run')
       .mockResolvedValue(undefined);
-    const seen = marksAtTheCheck();
+    const person = t.get<EverConnectPersonService>(EverConnectPersonService);
+    const request = () =>
+      t.firebase.db.dump('ever_connect/person_requests/job-1');
 
-    await t
-      .get<EverConnectPersonService>(EverConnectPersonService)
-      .onDeletionRequested({
-        job_id: 'job-1',
-        subject_hashes: [
-          createHash('sha256').update(`${ISSUER}#subject-1`).digest('hex'),
-        ],
-      });
-
-    expect(
-      t.firebase.db.dump('ever_connect/person_requests/job-1'),
-    ).toMatchObject({
-      result: 'deleted',
+    // The check of the shared deletion fails: the account is kept, without a mark.
+    const check = jest
+      .spyOn(t.get<UserService>(UserService), 'workspacesAdministeredBy')
+      .mockRejectedValueOnce(new Error('database/unavailable'));
+    const log = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+    await person.onDeletionRequested({
+      job_id: 'job-1',
+      subject_hashes: [
+        createHash('sha256').update(`${ISSUER}#subject-1`).digest('hex'),
+      ],
     });
+    expect(request()).toMatchObject({ result: 'failed', incomplete: true });
+    expect(t.firebase.authService.users.has(UID)).toBe(true);
+    expect(marks()).toEqual([]);
+    check.mockRestore();
+    log.mockRestore();
+
+    // Run again with the heartbeat, it completes.
+    const seen = marksAtTheCheck();
+    await person.retryPersonRequests();
+
+    expect(request()).toMatchObject({ result: 'deleted' });
     expect(t.firebase.authService.users.has(UID)).toBe(false);
     expect(t.firebase.db.dump(`users/${UID}`)).toBeNull();
     expect(seen).toEqual([[{ startedAt: t.clock.now }]]);

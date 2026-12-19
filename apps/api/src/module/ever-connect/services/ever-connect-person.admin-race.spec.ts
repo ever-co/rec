@@ -66,7 +66,7 @@ function setup() {
     delete: jest.fn(async (uid: string) => {
       if (hooks.beforeDelete) await hooks.beforeDelete();
       await db.ref(`users/${uid}`).remove();
-      return true;
+      return { deleted: true, signInDeleted: true };
     }),
   };
   const person = new EverConnectPersonService(
@@ -323,6 +323,45 @@ describe('a deletion for Ever Platform while the account creates a workspace', (
     expect(t.deleter.delete).not.toHaveBeenCalled();
     expect(t.marks()).toBeNull();
     expect((await t.createWorkspace()).status).toBe(ResStatusEnum.success);
+  });
+
+  it.each([
+    [
+      'answers that it failed',
+      async () => ({ deleted: false, signInDeleted: false }),
+    ],
+    ['did not start', async () => Promise.reject(new Error('missing'))],
+  ])(
+    'a deletion that %s and kept the account leaves no mark, and the account can create workspaces',
+    async (_name, failing) => {
+      const t = setup();
+      t.deleter.delete.mockImplementationOnce(failing);
+
+      await t.requestDeletion();
+
+      expect(t.marks()).toBeNull();
+      expect(t.db.dump('ever_connect/person_requests/job-d1')).toMatchObject({
+        result: 'failed',
+        incomplete: true,
+      });
+      expect((await t.createWorkspace()).status).toBe(ResStatusEnum.success);
+    },
+  );
+
+  it('a deletion that failed once the sign-in account was gone keeps its mark', async () => {
+    const t = setup();
+    t.deleter.delete.mockImplementationOnce(async () => ({
+      deleted: false,
+      signInDeleted: true,
+    }));
+
+    await t.requestDeletion();
+
+    expect(Object.values(t.marks())).toEqual([
+      { startedAt: NOW, deletedAt: NOW },
+    ]);
+    expect((await t.createWorkspace()).status).toBe(ResStatusEnum.error);
+    expect(t.administered()).toEqual([]);
   });
 
   it('created while a slow deletion runs past a day: the mark is still there, the workspace is undone', async () => {

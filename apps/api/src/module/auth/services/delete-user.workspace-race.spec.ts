@@ -115,6 +115,7 @@ describe('deleting an account while it creates a workspace', () => {
       getDatabaseRef: (path: string) => mockFirebase.db.ref(path),
       getStorageBucket: () => mockFirebase.bucket,
       deleteUser: deleteSignIn,
+      getUser: (uid: string) => mockFirebase.authService.getUser(uid),
     };
     module = await Test.createTestingModule({
       imports: [EventEmitterModule.forRoot()],
@@ -193,6 +194,45 @@ describe('deleting an account while it creates a workspace', () => {
     expect(administered()).toEqual([]);
   });
 
+  it('the record goes while the creation still lists the workspace: the workspace is undone', async () => {
+    const error = jest.spyOn(Logger.prototype, 'error');
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+    // The SDK cancels a transaction on the list when the same process removes the record above it.
+    const cancelled = () => Promise.reject(new Error('set'));
+    const { transaction, remove } = FakeReference.prototype;
+    let recordRemoved!: () => void;
+    const removal = new Promise<void>((resolve) => (recordRemoved = resolve));
+    jest
+      .spyOn(FakeReference.prototype, 'transaction')
+      .mockImplementation(function (this: FakeReference, update) {
+        return pathOf(this) === `users/${UID}/workspaceIds`
+          ? removal.then(cancelled)
+          : transaction.call(this, update);
+      });
+    jest
+      .spyOn(FakeReference.prototype, 'remove')
+      .mockImplementation(async function (this: FakeReference) {
+        await remove.call(this);
+        if (pathOf(this) === `users/${UID}`) recordRemoved();
+      });
+    let creation!: ReturnType<typeof createWorkspace>;
+    afterTheCheck(async () => {
+      creation = createWorkspace();
+      await settle();
+      // Written already, and not listed yet.
+      expect(administered()).toEqual(['Mine']);
+    });
+
+    expect((await deleteAccount()).status).toBe(ResStatusEnum.success);
+
+    expect((await creation).status).toBe(ResStatusEnum.error);
+    expect(signInExists()).toBe(false);
+    expect(administered()).toEqual([]);
+    // Nothing is left to an operator; only the list could not be written again.
+    expect(error).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
   it('created before the check: the account is kept with its workspace, and can create another', async () => {
     expect((await createWorkspace()).status).toBe(ResStatusEnum.success);
 
@@ -259,6 +299,19 @@ describe('deleting an account while it creates a workspace', () => {
     expect(administered()).toEqual([]);
   });
 
+  it('a mark that was taken while the deletion ran counts again once it ended', async () => {
+    removeShared.mockImplementationOnce(async () => {
+      // As the sweep does after a whole day of failed renewals.
+      await mockFirebase.db.ref(`${ACCOUNT_DELETIONS_PATH}/${UID}`).remove();
+      return null;
+    });
+
+    await deleteAccount();
+
+    expect(marks()).toEqual([{ startedAt: NOW, deletedAt: NOW }]);
+    expect(await users.deletionStarted(UID)).toBe(true);
+  });
+
   describe('when the deletion fails', () => {
     beforeEach(() => {
       jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
@@ -285,6 +338,19 @@ describe('deleting an account while it creates a workspace', () => {
       expect(signInExists()).toBe(true);
       expect(marks()).toEqual([]);
       expect((await createWorkspace()).status).toBe(ResStatusEnum.success);
+    });
+
+    it('the sign-in account went though its deletion answered an error: the mark stays', async () => {
+      deleteSignIn.mockImplementationOnce(async (uid: string) => {
+        await mockFirebase.authService.deleteUser(uid);
+        throw new Error('auth/internal-error');
+      });
+
+      expect((await deleteAccount()).status).toBe(ResStatusEnum.error);
+
+      expect(marks()).toEqual([{ startedAt: NOW, deletedAt: NOW }]);
+      expect((await createWorkspace()).status).toBe(ResStatusEnum.error);
+      expect(administered()).toEqual([]);
     });
 
     it('the mark cannot be written: nothing is checked or deleted', async () => {

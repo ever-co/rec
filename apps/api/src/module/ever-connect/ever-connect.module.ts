@@ -161,10 +161,10 @@ const logger = new Logger('EverConnect');
             // eslint-disable-next-line @typescript-eslint/no-require-imports
             require('../auth/services/auth-orchestrator.service');
           let accounts: {
-            deleteUser(
-              uid: string,
-              options: { marked: boolean },
-            ): Promise<{ status?: string }>;
+            deleteMarkedUser(uid: string): Promise<{
+              answer: { status?: string };
+              signInDeleted: boolean;
+            }>;
           } | null = null;
           try {
             accounts = moduleRef.get(AuthOrchestratorService, { strict: false });
@@ -178,8 +178,9 @@ const logger = new Logger('EverConnect');
             );
           }
           // EverConnectPersonService marked the account, and renews its mark until this ends.
-          const answer = await accounts.deleteUser(uid, { marked: true });
-          return answer?.status === 'success';
+          const { answer, signInDeleted } =
+            await accounts.deleteMarkedUser(uid);
+          return { deleted: answer?.status === 'success', signInDeleted };
         },
       }),
       inject: [ModuleRef],
