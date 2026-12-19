@@ -6,7 +6,6 @@ import {
   Optional,
 } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
-import { randomUUID } from 'node:crypto';
 import { RequestRefusedError, subjectHash } from '@ever-co/connect-sdk';
 import {
   EVER_IDENTITY_EVENTS,
@@ -19,14 +18,15 @@ import {
 import { EVER_ID_LINK_ROOTS } from '../../ever-id/services/ever-id-link.service';
 import { open, seal } from '../ever-connect.crypto';
 import {
-  ACCOUNT_DELETION_MARK_BEAT_MS,
-  AccountDeletionMark,
   EVER_CONNECT_EVENTS,
   EVER_CONNECT_PATHS,
   PersonRequestRecord,
   PersonRequestResult,
 } from '../ever-connect.types';
-import { EverConnectAccountDeletions } from '../../../common/ever-platform/tokens';
+import {
+  AccountDeletionMarks,
+  AccountDeletionRun,
+} from '../../../common/account-deletion-marks';
 import {
   workspaceIdsWithAdmin,
   workspacesAdministeredBy,
@@ -35,6 +35,7 @@ import {
   EVER_CONNECT_ACCOUNT_DELETER,
   EVER_CONNECT_CLOCK,
   EverConnectAccountDeleter,
+  EverConnectAccountDeletion,
   EverConnectClock,
 } from '../ever-connect.tokens';
 import { EverConnectAuditService } from './ever-connect-audit.service';
@@ -154,8 +155,16 @@ const PROFILE_FIELDS = [
  * Bodies carry ids only, never an e-mail address.
  */
 @Injectable()
-export class EverConnectPersonService implements EverConnectAccountDeletions {
+export class EverConnectPersonService {
   private readonly logger = new Logger('EverConnect');
+  private readonly deletionMarks = new AccountDeletionMarks(
+    (path) => this.store.db().ref(path),
+    (error) =>
+      this.logger.warn(
+        `An account deletion's mark could not be renewed (${errorCode(error)}).`,
+      ),
+    () => this.clock(),
+  );
 
   constructor(
     private readonly store: EverConnectStoreService,
@@ -468,8 +477,9 @@ export class EverConnectPersonService implements EverConnectAccountDeletions {
    * `incomplete` and run again by {@link retryPersonRequests}: Rec's account deletion can
    * run again on an account it already partly deleted.
    *
-   * Each account is marked as being deleted ({@link deletionStarted}) before that last check, and
-   * the mark is removed only when the account is kept. A workspace created for the account at the
+   * Each account is marked as being deleted ({@link AccountDeletionMarks}) before that last check, and
+   * the mark is removed only when the account is known to be kept, also when its deletion failed: the
+   * next run marks and checks it again. A workspace created for the account at the
    * same time checks the mark once it wrote the workspace, and undoes it when the mark is there:
    * either this check sees the new workspace (the account is kept), or the creation sees the mark
    * (the workspace is undone). While Rec's deletion of the account runs, the mark is renewed, so the
@@ -495,95 +505,58 @@ export class EverConnectPersonService implements EverConnectAccountDeletions {
     }
     let started = false;
     for (const uid of uids) {
-      const { mark, startedAt } = await this.markDeletion(uid);
+      const run = await this.deletionMarks.start(uid);
       let hold: PersonDeletionHold | null;
       try {
         hold = await this.holdFor(uid);
       } catch (error) {
         // Nothing was deleted: the mark would only keep the account from creating workspaces
-        await mark.remove().catch(() => undefined);
+        await run.callOff().catch(() => undefined);
         throw error;
       }
       if (hold) {
-        await mark.remove();
+        await run.callOff();
         this.logger.warn(`A person's accounts were kept (${hold}).`);
         // Once one account is gone, the others are deleted as soon as nothing holds them.
         return started ? { ...pendingDeletion(), incomplete: true } : pendingDeletion();
       }
       started = true;
-      // Not done: the mark stays while the deletion is still under way (run again later).
-      if (!(await this.deleteWhileMarked(deleter, uid, { mark, startedAt }))) {
+      if (!(await this.deleteWhileMarked(deleter, uid, run))) {
         return { ...pendingDeletion(), incomplete: true };
       }
-      await mark.update({ deletedAt: this.clock() });
     }
     return { result: 'deleted' };
   }
 
   /**
-   * Runs Rec's deletion of the account and renews its mark meanwhile (see {@link deleteAccounts});
-   * answers whether the account was deleted.
+   * Runs Rec's deletion of the account, renews its mark meanwhile and then settles it (see
+   * {@link deleteAccounts}); answers whether the deletion completed.
    */
   private async deleteWhileMarked(
     deleter: EverConnectAccountDeleter,
     uid: string,
-    {
-      mark,
-      startedAt,
-    }: Awaited<ReturnType<EverConnectPersonService['markDeletion']>>,
+    run: AccountDeletionRun,
   ): Promise<boolean> {
-    // The whole mark is written again: one the sweep removed (renewals failed for a day) comes back.
-    const beat = setInterval(() => {
-      const alive: AccountDeletionMark = { startedAt, aliveAt: this.clock() };
-      mark.update(alive).catch((error) => {
-        this.logger.warn(
-          `An account deletion's mark could not be renewed (${errorCode(error)}).`,
-        );
-      });
-    }, ACCOUNT_DELETION_MARK_BEAT_MS);
-    beat.unref?.();
+    let ended: EverConnectAccountDeletion = {
+      deleted: false,
+      signInKept: true,
+    };
     try {
-      return await deleter.delete(uid);
+      ended = await run.whileMarked(() => deleter.delete(uid));
     } catch (error) {
       this.logger.warn(
         `A person's account could not be deleted (${errorCode(error)}).`,
       );
-      return false;
-    } finally {
-      clearInterval(beat);
     }
-  }
-
-  /** Marks one attempt to delete the account (`ever_connect/account_deletions/<uid>/<run>`). */
-  private async markDeletion(uid: string) {
-    const mark = this.store
-      .db()
-      .ref(`${EVER_CONNECT_PATHS.accountDeletions}/${uid}/${randomUUID()}`);
-    const value: AccountDeletionMark = { startedAt: this.clock() };
-    await mark.set(value);
-    return { mark, startedAt: value.startedAt };
-  }
-
-  /**
-   * {@link EverConnectAccountDeletions}: whether a deletion of the account has started here and was
-   * not called off to keep the account (see {@link deleteAccounts}). Read from the database, so a
-   * deletion run by another process of this installation counts too. A running deletion counts
-   * however long it takes (while its renewals reach the database at least once a day), and a
-   * finished one until the sweep removes its mark, a day later: a
-   * request made by the deleted account before it went can then no longer make it a workspace's
-   * admin.
-   */
-  async deletionStarted(uid: string): Promise<boolean> {
-    if (!isDbKey(uid)) return false;
-    const marks = (
-      await this.store
-        .db()
-        .ref(`${EVER_CONNECT_PATHS.accountDeletions}/${uid}`)
-        .get()
-    ).val();
-    return (
-      !!marks && typeof marks === 'object' && Object.keys(marks).length > 0
-    );
+    try {
+      await (ended.signInKept ? run.callOff() : run.finish());
+    } catch (error) {
+      // The mark stops counting by itself, a day after its last renewal.
+      this.logger.warn(
+        `An account deletion's mark could not be updated (${errorCode(error)}).`,
+      );
+    }
+    return ended.deleted;
   }
 
   /**

@@ -673,6 +673,10 @@ export class SharedService {
     }
   }
 
+  /**
+   * Removes the public links of the account's own images and videos, and waits for every removal.
+   * Never throws: a link that could not be removed is logged.
+   */
   async removeShared(uid: string): Promise<null> {
     try {
       const db = admin.database();
@@ -680,25 +684,21 @@ export class SharedService {
       const sharedVideosRef = db.ref(`sharedVideos`);
       const sharedImagesSnap = await sharedImagesRef.get();
       const sharedVideosSnap = await sharedVideosRef.get();
-      const sharedImages = sharedImagesSnap.val();
-      const sharedVideos = sharedVideosSnap.val();
+      // Either is missing while nothing of its kind is shared.
+      const sharedImages = sharedImagesSnap.val() ?? {};
+      const sharedVideos = sharedVideosSnap.val() ?? {};
+      const own = (shared: Record<string, { uid?: string } | null>) =>
+        Object.keys(shared).filter((key) => shared[key]?.uid === uid);
 
-      await Promise.allSettled([
-        Object.entries(sharedImages).forEach(async ([key, value]: any) => {
-          if (value.uid === uid) {
-            const sharedRef = db.ref(`shared/${key}`);
-
-            await sharedRef.remove();
-          }
-        }),
-        Object.entries(sharedVideos).forEach(async ([key, value]: any) => {
-          if (value.uid === uid) {
-            const sharedRef = db.ref(`sharedVideos/${key}`);
-
-            await sharedRef.remove();
-          }
-        }),
+      const removals = await Promise.allSettled([
+        ...own(sharedImages).map((key) => db.ref(`shared/${key}`).remove()),
+        ...own(sharedVideos).map((key) =>
+          db.ref(`sharedVideos/${key}`).remove(),
+        ),
       ]);
+      for (const removal of removals) {
+        if (removal.status === 'rejected') console.log(removal.reason);
+      }
     } catch (e) {
       console.log(e);
     }

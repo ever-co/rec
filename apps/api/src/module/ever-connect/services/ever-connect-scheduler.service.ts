@@ -216,11 +216,10 @@ export class EverConnectSchedulerService
     return WATCH_MS;
   }
 
-  /** Deletes expired exports, old person requests and account deletion marks (local only). */
+  /** Deletes expired exports and old person requests (local only). */
   private async sweepJob(): Promise<number> {
     await this.store.sweepPersonExports(this.clock()).catch(() => 0);
     await this.store.sweepPersonRequests(this.clock()).catch(() => 0);
-    await this.store.sweepAccountDeletions(this.clock()).catch(() => 0);
     return SWEEP_MS;
   }
 
