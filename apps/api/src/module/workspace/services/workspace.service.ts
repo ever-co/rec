@@ -283,27 +283,34 @@ export class WorkspacesService {
         );
 
       //? Extra logic for item owners that are no longer in the workspace. (notFoundMembers)
-      const notFoundMembersPromises = notFoundMembers.map((memberObj) =>
-        this.utilitiesService.getShortUserData(memberObj.id),
-      );
-      const outsideWorkspaceMembers = await promiseAllSettled(
-        notFoundMembersPromises,
+      // Each lookup stays paired with its own entry: a lookup that fails gives null for that
+      // entry only, and never moves another owner's data onto it.
+      const outsideWorkspaceMembers = await Promise.all(
+        notFoundMembers.map(async (memberObj) => {
+          try {
+            return await this.utilitiesService.getShortUserData(memberObj.id);
+          } catch (e) {
+            console.log(e);
+            return null;
+          }
+        }),
       );
       notFoundMembers.forEach((member, index) => {
-        // No record (a deleted account): the item keeps no owner.
-        if (member.id !== outsideWorkspaceMembers[index]?.id) return;
+        const user = outsideWorkspaceMembers[index];
+        // No record (a deleted account) or a failed lookup: the item keeps no owner.
+        if (!user || member.id !== user.id) return;
 
         if (member.itemType === 'image') {
           screenshots[member.index] = {
             ...screenshots[member.index],
-            user: outsideWorkspaceMembers[index],
+            user,
           };
           return;
         }
 
         videos[member.index] = {
           ...videos[member.index],
-          user: outsideWorkspaceMembers[index],
+          user,
         };
       });
 
@@ -338,7 +345,16 @@ export class WorkspacesService {
     try {
       const db = admin.database();
       // The workspace must exist.
-      await this.utilitiesService.getWorkspaceById(workspaceId);
+      const { workspaceVal } =
+        await this.utilitiesService.getWorkspaceById(workspaceId);
+      // Its admin does not leave it: the workspace would stay without its admin, and the account
+      // deletion, which finds the workspaces an account administers through the account's own
+      // list, would no longer see it. The admin deletes the workspace instead.
+      if (workspaceVal?.admin === uid) {
+        return sendError(
+          'The admin of a workspace cannot leave it. Delete the workspace instead.',
+        );
+      }
       const userRef = db.ref(`users/${uid}`);
       const userSnap = await userRef.get();
       const userVal: IUserData = userSnap.val();

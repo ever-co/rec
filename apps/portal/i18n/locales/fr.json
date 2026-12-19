@@ -30,7 +30,13 @@
       "noSourceURL": "Cette image n'a pas d'URL source.",
       "problemDeletingVideo": "Un problème est survenu lors de la tentative de suppression de votre vidéo.",
       "imageDeleted": "L'image a été supprimée avec succès !",
-      "problemDeletingImage": "Un problème est survenu lors de la tentative de suppression de votre image."
+      "problemDeletingImage": "Un problème est survenu lors de la tentative de suppression de votre image.",
+      "insufficientPermissions": "Autorisations insuffisantes.",
+      "fileLoaded": "Fichier téléchargé avec succès.",
+      "fileLoadedNamed": "Fichier {{name}} téléchargé avec succès.",
+      "imageSaved": "Image enregistrée.",
+      "imageSaveError": "Impossible d'enregistrer l'image.",
+      "videoUploadFailed": "Impossible de télécharger la vidéo."
     },
     "noComments": "Aucun commentaire",
     "noItemData": "Aucune donnée d'élément",
@@ -91,7 +97,12 @@
       "rec": "Capture et enregistrement d'écran",
       "traduora": "Gestion des traductions pour les équipes",
       "demand": "Commerce et places de marché à la demande",
-      "tech": "Ingénieurs et agents opérés, à engager"
+      "tech": "Ingénieurs et agents opérés, à engager",
+      "one": "La plateforme ouverte sous les applications Ever",
+      "now": "Le marché ouvert du temps",
+      "ops": "Le centre de contrôle des agents IA et des équipes",
+      "pay": "Des paiements qui s’écoulent à la seconde",
+      "fire": "L’IA locale, réglée pour votre machine"
     }
   },
   "notFound": {

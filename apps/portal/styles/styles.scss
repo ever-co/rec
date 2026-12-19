@@ -1,6 +1,8 @@
-@import '~antd/dist/antd.css';
-@import '~react-toastify/dist/ReactToastify.css';
-@import '~react-multi-email/style.css';
+// The legacy `~` prefix for node_modules imports is a Webpack syntax that Turbopack (the default
+// bundler of Next 16) does not support; plain package paths resolve the same three stylesheets.
+@import 'antd/dist/antd.css';
+@import 'react-toastify/dist/ReactToastify.css';
+@import 'react-multi-email/style.css';
 @import './fonts.scss';
 @import './tokens.scss';
 

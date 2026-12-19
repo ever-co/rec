@@ -35,7 +35,7 @@ connects the installation: first the redeem of the connect code (row 3, or the o
 <!-- END GENERATED: outbound-calls -->
 
 The row number is the one of the SDK's list (`contracts/generated/outbound-calls.json` in
-`ever-co/ever-connect-sdk`, contract version 1.0.0-rc.8; the connection rows are its `ROWS` for
+`ever-co/connect-sdk`, contract version 1.0.0-rc.8; the connection rows are its `ROWS` for
 product `rec`, limited to the operations `apps/api/src/module/ever-connect` calls). See
 [anonymous-usage-statistics.md](anonymous-usage-statistics.md) for the report, the schedule and the
 answers, and [ever-platform-connection.md](ever-platform-connection.md) for the connection.

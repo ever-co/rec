@@ -10,7 +10,7 @@ Every call they can make is listed in
 
 ## The harness
 
-The harness is the egress audit of the public Ever Platform SDK (`ever-co/ever-connect-sdk`),
+The harness is the egress audit of the public Ever Platform SDK (`ever-co/connect-sdk`),
 published as the dev-only npm package `@ever-co/connect-tools` (`ever-egress-audit`). The workflow
 downloads exactly the version [`harness.json`](harness.json) pins and refuses it unless its integrity
 matches; nothing of it is copied here. It runs the compose files below with every Docker bridge
