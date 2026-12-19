@@ -20,15 +20,15 @@
   }
 }
 
-.modalWrapper :global {
-  .ant-modal-content {
-    height: 600px;
-  }
+// `:global { ... }` (and the bare `:global .x` below) is the form Turbopack - the default bundler
+// of Next 16 - rejects as an ambiguous CSS module class. `:global(...)` compiles to the same CSS.
+.modalWrapper :global(.ant-modal-content) {
+  height: 600px;
+}
 
-  .ant-modal-body {
-    max-height: 100%;
-    overflow-y: auto;
-  }
+.modalWrapper :global(.ant-modal-body) {
+  max-height: 100%;
+  overflow-y: auto;
 }
 
 .mainSection {
@@ -123,7 +123,7 @@
   justify-content: center;
   align-items: center;
 
-  :global .ant-modal-content {
+  :global(.ant-modal-content) {
     width: 100%;
   }
 }

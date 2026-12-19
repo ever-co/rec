@@ -1,6 +1,6 @@
 {
   "compilerOptions": {
-    "jsx": "preserve",
+    "jsx": "react-jsx",
     "lib": [
       "dom",
       "dom.iterable",
@@ -23,7 +23,9 @@
     "skipLibCheck": true,
     "module": "esnext",
     "paths": {
-      "@i18n/*": ["i18n/*"]
+      "@i18n/*": [
+        "i18n/*"
+      ]
     },
     "moduleResolution": "bundler",
     "plugins": [
@@ -31,7 +33,8 @@
         "name": "next"
       }
     ],
-    "strictNullChecks": true
+    "strictNullChecks": true,
+    "target": "ES2017"
   },
   "include": [
     "**/*.ts",
@@ -39,7 +42,8 @@
     "**/*.js",
     "**/*.jsx",
     "next-env.d.ts",
-    ".next/types/**/*.ts"
+    ".next/types/**/*.ts",
+    ".next/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

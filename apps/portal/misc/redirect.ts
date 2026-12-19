@@ -43,7 +43,7 @@ const redirect = (router: NextRouter) => {
     profile, // from extension popup
     shImage, // from shared image page
     shVideo, // from shared video page
-    dataExport, // from the data export page (middleware.ts)
+    dataExport, // from the data export page (proxy.ts)
   } = router.query;
 
   if (justInstalled) {
