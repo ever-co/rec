@@ -340,17 +340,16 @@ describe('deleting an account while it creates a workspace', () => {
       expect((await createWorkspace()).status).toBe(ResStatusEnum.success);
     });
 
-    it('the sign-in account went though its deletion answered an error: the mark stays', async () => {
+    it('only the answer to deleting the sign-in account got lost: the deletion is finished, the mark stays', async () => {
       deleteSignIn.mockImplementationOnce(async (uid: string) => {
         await mockFirebase.authService.deleteUser(uid);
         throw new Error('auth/internal-error');
       });
 
-      expect((await deleteAccount()).status).toBe(ResStatusEnum.error);
+      expect((await deleteAccount()).status).toBe(ResStatusEnum.success);
 
+      expect(mockFirebase.db.dump(`users/${UID}`)).toBeNull();
       expect(marks()).toEqual([{ startedAt: NOW, deletedAt: NOW }]);
-      expect((await createWorkspace()).status).toBe(ResStatusEnum.error);
-      expect(administered()).toEqual([]);
     });
 
     it('the mark cannot be written: nothing is checked or deleted', async () => {

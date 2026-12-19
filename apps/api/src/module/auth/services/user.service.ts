@@ -206,13 +206,12 @@ export class UserService {
   }
 
   /**
-   * Delete user
+   * Deletes the sign-in account. Throws only when it is still there (or that cannot be told).
    */
   async deleteUser(uid: string): Promise<void> {
     try {
       this.logger.log(`Deleting user: ${uid}`);
       await this.firebaseAdminService.deleteUser(uid);
-      this.eventEmitter?.emit(EVER_COUNTER_EVENTS.userDeleted, {});
     } catch (error) {
       // Already gone: an earlier attempt deleted the sign-in account and then failed to remove
       // the record, so a retry must go on to remove it. Not counted a second time.
@@ -220,16 +219,23 @@ export class UserService {
         this.logger.warn(`Sign-in account already deleted: ${uid}`);
         return;
       }
-      this.logger.error(`Failed to delete user: ${uid}`, error);
-      throw new BadRequestException('Failed to delete user');
+      if (!(await this.isSignInDeleted(uid))) {
+        this.logger.error(`Failed to delete user: ${uid}`, error);
+        throw new BadRequestException('Failed to delete user');
+      }
+      this.logger.warn(
+        `Sign-in account deleted, though the answer was an error: ${uid}`,
+        error,
+      );
     }
+    this.eventEmitter?.emit(EVER_COUNTER_EVENTS.userDeleted, {});
   }
 
   /**
    * Whether the sign-in account is gone although deleting it failed: the deletion can reach
    * Firebase and only its answer get lost. `false` when that cannot be told either.
    */
-  async isSignInDeleted(uid: string): Promise<boolean> {
+  private async isSignInDeleted(uid: string): Promise<boolean> {
     try {
       await this.firebaseAdminService.getUser(uid);
       return false;

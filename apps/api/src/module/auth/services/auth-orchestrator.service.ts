@@ -246,9 +246,7 @@ export class AuthOrchestratorService {
         this.sharedService.removeShared(uid),
         this.userProfileService.deleteUserFiles(uid),
       ]);
-      signInDeleted =
-        steps[0].status === 'fulfilled' ||
-        (await this.userService.isSignInDeleted(uid));
+      signInDeleted = steps[0].status === 'fulfilled';
       for (const step of steps) {
         if (step.status === 'rejected') throw step.reason;
       }

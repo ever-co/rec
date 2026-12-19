@@ -57,7 +57,7 @@ export class WorkspacesService {
     @Inject(EVER_CONNECT_WORKSPACE_LINK_READER)
     private readonly everLinks?: EverConnectWorkspaceLinkReader,
     // Not `@Optional()`: without it the API does not start, rather than creating workspaces for
-    // accounts being deleted. Only tests that delete no account leave it out.
+    // accounts being deleted. Only tests leave it out; none of them does both at once.
     @Inject(UserService)
     private readonly accountDeletions?: Pick<UserService, 'deletionStarted'>,
   ) {
