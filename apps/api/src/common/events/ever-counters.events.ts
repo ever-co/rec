@@ -106,6 +106,19 @@ function listedBytes(file: ListedFile | undefined): number {
   return Number.isFinite(size) && size > 0 ? Math.floor(size) : 0;
 }
 
+/**
+ * The screenshot or video that an object listed under `prefix` (an account's `users/{uid}/`) is, as
+ * the single delete paths count it; `undefined` for any other file (thumbnails, originals, chapter
+ * images).
+ */
+export function listedMedia(
+  file: ListedFile,
+  prefix: string,
+): EverMediaEvent | undefined {
+  const kind = mediaKindOf(String(file.name ?? ''), prefix);
+  return kind && { kind, bytes: listedBytes(file) };
+}
+
 /** Adds the media of one page under `prefix` to `bytes`, then the next pages. */
 async function addPages(
   bucket: ListableBucket,
@@ -129,8 +142,8 @@ async function addPages(
 }
 
 /**
- * The screenshots and videos stored under `prefix` (an account's `users/{uid}/` or a workspace's
- * `workspaces/{id}/`), before the whole folder is deleted: one event per kind with the bytes of
+ * The screenshots and videos stored under `prefix` (a workspace's `workspaces/{id}/`), before the
+ * whole folder is deleted: one event per kind with the bytes of
  * the files directly in `screenshots/` and `videos/`, the files the single delete paths count
  * (thumbnails, originals and chapter images are not). Listed only while a statistics listener
  * exists; empty otherwise, and on any error.

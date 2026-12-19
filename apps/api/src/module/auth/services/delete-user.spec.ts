@@ -51,8 +51,7 @@ describe('deleting an account', () => {
       getStorageBucket: () =>
         failFiles
           ? Object.assign(Object.create(firebase.bucket), {
-              deleteFiles: () =>
-                Promise.reject(new Error('storage/unavailable')),
+              getFiles: () => Promise.reject(new Error('storage/unavailable')),
             })
           : firebase.bucket,
       getUser: (uid: string) =>

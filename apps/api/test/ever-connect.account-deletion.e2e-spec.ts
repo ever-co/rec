@@ -36,6 +36,12 @@ describe('the mark of an account deletion', () => {
     mockDatabase = () => t.firebase.database();
   };
 
+  const remove = (token: string) =>
+    t
+      .http()
+      .delete('/api/v1/auth/user')
+      .set('Authorization', `Bearer ${token}`);
+
   const marks = (): any[] =>
     Object.values(t.firebase.db.dump(`${ACCOUNT_DELETIONS_PATH}/${UID}`) ?? {});
 
@@ -73,20 +79,15 @@ describe('the mark of an account deletion', () => {
       });
       t.seedWorkspace('ws-1', UID, [UID, 'uid-2'], 'Design team');
       const seen = marksAtTheCheck();
-      const remove = () =>
-        t
-          .http()
-          .delete('/api/v1/auth/user')
-          .set('Authorization', `Bearer ${token}`);
 
       // Its admin: the account is kept, without a mark.
-      const refused = await remove();
+      const refused = await remove(token);
       expect(refused.status).toBe(409);
       expect(refused.body.error).toMatchObject({ code: 'workspace_admin' });
       expect(marks()).toEqual([]);
 
       t.firebase.db.write(['workspaces', 'ws-1', 'admin'], 'uid-2');
-      const deleted = await remove();
+      const deleted = await remove(token);
       expect(deleted.status).toBe(200);
       expect(t.firebase.authService.users.has(UID)).toBe(false);
 
@@ -109,15 +110,10 @@ describe('the mark of an account deletion', () => {
       .spyOn(t.get<UserProfileService>(UserProfileService), 'deleteUserFiles')
       .mockRejectedValueOnce(new Error('storage/unavailable'));
     const log = jest.spyOn(Logger.prototype, 'error').mockImplementation();
-    const remove = () =>
-      t
-        .http()
-        .delete('/api/v1/auth/user')
-        .set('Authorization', `Bearer ${token}`);
 
-    expect((await remove()).status).toBe(200);
+    expect((await remove(token)).status).toBe(200);
 
-    expect((await remove()).status).toBe(401);
+    expect((await remove(token)).status).toBe(401);
     expect(t.firebase.db.dump(`users/${UID}`)).toBeNull();
     expect(t.firebase.db.dump('shared')).toBeNull();
     expect(t.firebase.bucket.objects.has(file)).toBe(true);

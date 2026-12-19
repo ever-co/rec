@@ -5,8 +5,12 @@ import { sendError, sendResponse } from '../../../services/utils/sendResponse';
 import { FirebaseAdminService } from '../../firebase/services/firebase-admin.service';
 import {
   EVER_COUNTER_EVENTS,
-  storedMediaUnder,
+  EverMediaEvent,
+  listedMedia,
 } from '../../../common/events/ever-counters.events';
+
+/** How many files of an account are deleted at the same time. */
+const PARALLEL_DELETIONS = 10;
 
 export interface IUserMetadata {
   displayName: string | null;
@@ -274,25 +278,42 @@ export class UserProfileService {
   }
 
   /**
-   * Delete user files
+   * Deletes the files of an account: all that can be, then throws the first failure. Each screenshot
+   * and video is subtracted from the statistics by the call that deleted it, so once, also when two
+   * processes delete the files of one account at the same time.
    */
   async deleteUserFiles(userId: string): Promise<void> {
     try {
       this.logger.log(`Deleting user files for: ${userId}`);
 
       const bucket = this.firebaseAdminService.getStorageBucket();
-      const userFolder = `users/${userId}`;
-      // The bytes of the account's screenshots and videos, subtracted once the files are gone.
-      const removedMedia = await storedMediaUnder(
-        this.eventEmitter,
-        bucket,
-        `${userFolder}/`,
-      );
+      const prefix = `users/${userId}/`;
+      const [files] = await bucket.getFiles({ prefix });
+      const bytes = { screenshot: 0, video: 0 };
+      const failures: unknown[] = [];
+      const deleteNext = async (): Promise<void> => {
+        for (let file = files.pop(); file; file = files.pop()) {
+          const media = listedMedia(file, prefix);
+          try {
+            await file.delete();
+            if (media) bytes[media.kind] += media.bytes;
+          } catch (error) {
+            // 404: deleted meanwhile, and subtracted there.
+            if ((error as { code?: unknown })?.code !== 404) {
+              failures.push(error);
+            }
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: PARALLEL_DELETIONS }, deleteNext));
 
-      await bucket.deleteFiles({ prefix: userFolder });
-      for (const media of removedMedia) {
-        this.eventEmitter.emit(EVER_COUNTER_EVENTS.mediaDeleted, media);
+      for (const kind of ['screenshot', 'video'] as const) {
+        if (bytes[kind] > 0) {
+          const media: EverMediaEvent = { kind, bytes: bytes[kind] };
+          this.eventEmitter.emit(EVER_COUNTER_EVENTS.mediaDeleted, media);
+        }
       }
+      if (failures.length > 0) throw failures[0];
 
       this.logger.log(
         `All user files deleted successfully for user: ${userId}`,
