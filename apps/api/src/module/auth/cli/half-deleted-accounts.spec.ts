@@ -72,6 +72,18 @@ describe('the accounts that a deletion left half deleted', () => {
     ]);
   });
 
+  it('finds an Ever ID link that is not in the list of its account', async () => {
+    firebase.db.write(['ever_identities', 'key'], {
+      uid: 'a',
+      emailAtLink: 'a@example.test',
+    });
+
+    const found = await find();
+
+    expect(found.halfDeleted).toEqual([left('a', { everIdLinks: true })]);
+    expect(JSON.stringify(found)).not.toContain('@');
+  });
+
   it('reads the files and the sign-in accounts past the first page', async () => {
     for (let i = 0; i < 1001; i++) {
       const uid = `user-${i}`;
@@ -119,6 +131,23 @@ describe('the accounts that a deletion left half deleted', () => {
       'https://rec.example.test/ever_identities_by_uid.json?shallow=true',
     ]);
     expect(JSON.stringify(found)).not.toContain('@');
+  });
+
+  it('asks the emulator when one is set, as the Admin SDK does', async () => {
+    const real = process.env;
+    process.env = {
+      ...real,
+      FIREBASE_DATABASE_EMULATOR_HOST: '127.0.0.1:9000',
+    };
+    try {
+      await find();
+    } finally {
+      process.env = real;
+    }
+
+    expect(String(fetched.mock.calls[0][0])).toBe(
+      'http://127.0.0.1:9000/users.json?ns=rec&shallow=true',
+    );
   });
 
   it('changes nothing', async () => {

@@ -28,7 +28,8 @@ export interface HalfDeletedAccounts {
 
 /**
  * The accounts that have no Firebase sign-in account any more, but still have something that the
- * deletion of an account removes. Changes nothing. Of the records it reads only the ids.
+ * deletion of an account removes. Changes nothing. Of the records `users/<uid>` it reads only the
+ * ids, and of the links nothing but the ids is in the result.
  */
 export async function findHalfDeletedAccounts(
   app: admin.app.App,
@@ -51,6 +52,11 @@ export async function findHalfDeletedAccounts(
   for (const uid of await keysOf(app, 'users')) account(uid).record = true;
   for (const uid of await keysOf(app, EVER_ID_LINK_ROOTS.byUid)) {
     account(uid).everIdLinks = true;
+  }
+  // A link can be missing in the list of its account, when only one of the two was written.
+  const links = await read<{ uid?: string }>(app, EVER_ID_LINK_ROOTS.links);
+  for (const { uid } of Object.values(links)) {
+    if (uid) account(uid).everIdLinks = true;
   }
   for (const root of ['shared', 'sharedVideos']) {
     const shares = await read<{ uid?: string }>(app, root);
@@ -91,10 +97,18 @@ export async function findHalfDeletedAccounts(
 /** The keys under `path`, without what they hold: only the database's REST API can do that. */
 async function keysOf(app: admin.app.App, path: string): Promise<string[]> {
   const url = new URL(app.options.databaseURL ?? '');
+  const emulator = process.env.FIREBASE_DATABASE_EMULATOR_HOST;
+  if (emulator) {
+    if (!url.searchParams.has('ns')) {
+      url.searchParams.set('ns', url.hostname.split('.')[0]);
+    }
+    url.protocol = 'http:';
+    url.host = emulator;
+  }
   url.pathname = `/${path}.json`;
   url.searchParams.set('shallow', 'true');
   // The emulator takes this fixed token, as the Admin SDK sends it.
-  const token = process.env.FIREBASE_DATABASE_EMULATOR_HOST
+  const token = emulator
     ? 'owner'
     : (await app.options.credential?.getAccessToken())?.access_token;
   const response = await fetch(url, {
