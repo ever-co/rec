@@ -66,7 +66,7 @@ function setup() {
     delete: jest.fn(async (uid: string) => {
       if (hooks.beforeDelete) await hooks.beforeDelete();
       await db.ref(`users/${uid}`).remove();
-      return { deleted: true, signInDeleted: true };
+      return { deleted: true, signInKept: false };
     }),
   };
   const person = new EverConnectPersonService(
@@ -328,7 +328,7 @@ describe('a deletion for Ever Platform while the account creates a workspace', (
   it.each([
     [
       'answers that it failed',
-      async () => ({ deleted: false, signInDeleted: false }),
+      async () => ({ deleted: false, signInKept: true }),
     ],
     ['did not start', async () => Promise.reject(new Error('missing'))],
   ])(
@@ -348,11 +348,11 @@ describe('a deletion for Ever Platform while the account creates a workspace', (
     },
   );
 
-  it('a deletion that failed once the sign-in account was gone keeps its mark', async () => {
+  it('a deletion that failed, the sign-in account not known to be kept, keeps its mark', async () => {
     const t = setup();
     t.deleter.delete.mockImplementationOnce(async () => ({
       deleted: false,
-      signInDeleted: true,
+      signInKept: false,
     }));
 
     await t.requestDeletion();

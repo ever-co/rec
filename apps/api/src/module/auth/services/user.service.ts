@@ -34,6 +34,9 @@ export interface ICreateUserData {
   customClaims?: any;
 }
 
+/** The sign-in account was not deleted, and Firebase confirmed that it is still there. */
+export class SignInAccountKeptException extends BadRequestException {}
+
 @Injectable()
 export class UserService {
   private readonly logger = new Logger(UserService.name);
@@ -206,7 +209,8 @@ export class UserService {
   }
 
   /**
-   * Deletes the sign-in account. Throws only when it is still there (or that cannot be told).
+   * Deletes the sign-in account. Throws {@link SignInAccountKeptException} when it is still there,
+   * and another error when that cannot be told.
    */
   async deleteUser(uid: string): Promise<void> {
     try {
@@ -219,9 +223,12 @@ export class UserService {
         this.logger.warn(`Sign-in account already deleted: ${uid}`);
         return;
       }
-      if (!(await this.isSignInDeleted(uid))) {
+      const exists = await this.signInExists(uid);
+      if (exists !== false) {
         this.logger.error(`Failed to delete user: ${uid}`, error);
-        throw new BadRequestException('Failed to delete user');
+        throw exists
+          ? new SignInAccountKeptException('Failed to delete user')
+          : new BadRequestException('Failed to delete user');
       }
       this.logger.warn(
         `Sign-in account deleted, though the answer was an error: ${uid}`,
@@ -232,15 +239,15 @@ export class UserService {
   }
 
   /**
-   * Whether the sign-in account is gone although deleting it failed: the deletion can reach
-   * Firebase and only its answer get lost. `false` when that cannot be told either.
+   * Whether the sign-in account is still there after deleting it failed: the deletion can reach
+   * Firebase and only its answer get lost. `undefined` when that cannot be told either.
    */
-  private async isSignInDeleted(uid: string): Promise<boolean> {
+  private async signInExists(uid: string): Promise<boolean | undefined> {
     try {
       await this.firebaseAdminService.getUser(uid);
-      return false;
+      return true;
     } catch (error) {
-      return error?.code === 'auth/user-not-found';
+      return error?.code === 'auth/user-not-found' ? false : undefined;
     }
   }
 

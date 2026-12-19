@@ -19,7 +19,7 @@ import {
 import { EmailService } from './email.service';
 import { GoogleAuthService } from './google-auth.service';
 import { UserProfileService } from './user-profile.service';
-import { UserService } from './user.service';
+import { SignInAccountKeptException, UserService } from './user.service';
 import { LoginChain } from './login/login.chain';
 import { RegisterChain } from './register';
 import { RequestPasswordChain } from './password-reset/password-request.chain';
@@ -188,7 +188,7 @@ export class AuthOrchestratorService {
    * The account is marked as being deleted from before that check until the deletion ended
    * (`AccountDeletionMarks`), so that a workspace the account creates meanwhile is either seen by
    * the check or undone by its creation. The mark goes when the account is kept; it stays for a day
-   * once the sign-in account is gone, also when a later step failed.
+   * once the sign-in account is gone (also when a later step failed), or may be.
    */
   async deleteUser(uid: string): Promise<IDataResponse> {
     let run: AccountDeletionRun;
@@ -197,11 +197,11 @@ export class AuthOrchestratorService {
     } catch (error: any) {
       return this.deletionFailed(uid, error);
     }
-    const { answer, signInDeleted } = await run.whileMarked(() =>
+    const { answer, signInKept } = await run.whileMarked(() =>
       this.deleteMarkedUser(uid),
     );
     try {
-      await (signInDeleted ? run.finish() : run.callOff());
+      await (signInKept ? run.callOff() : run.finish());
     } catch (error: any) {
       // The answer stands: the mark stops counting by itself, a day after its last renewal.
       this.logger.warn(
@@ -214,13 +214,13 @@ export class AuthOrchestratorService {
 
   /**
    * {@link deleteUser} for a caller that has marked the account itself (the deletion for Ever
-   * Platform): the caller renews the mark until this ends, and then calls it off unless
-   * `signInDeleted`. Never throws.
+   * Platform): the caller renews the mark until this ends, and then calls it off only if
+   * `signInKept`: the sign-in account is known to be still there. Never throws.
    */
   async deleteMarkedUser(
     uid: string,
-  ): Promise<{ answer: IDataResponse; signInDeleted: boolean }> {
-    let signInDeleted = false;
+  ): Promise<{ answer: IDataResponse; signInKept: boolean }> {
+    let signInKept = true;
     try {
       this.logger.log(`Deleting user: ${uid}`);
 
@@ -236,7 +236,7 @@ export class AuthOrchestratorService {
           code: ACCOUNT_DELETION_REFUSED_WORKSPACE_ADMIN,
           workspaces: administered,
         });
-        return { answer, signInDeleted };
+        return { answer, signInKept };
       }
 
       // Every step is waited for, also when one fails: the sign-in account may still go after
@@ -246,7 +246,9 @@ export class AuthOrchestratorService {
         this.sharedService.removeShared(uid),
         this.userProfileService.deleteUserFiles(uid),
       ]);
-      signInDeleted = steps[0].status === 'fulfilled';
+      signInKept =
+        steps[0].status === 'rejected' &&
+        steps[0].reason instanceof SignInAccountKeptException;
       for (const step of steps) {
         if (step.status === 'rejected') throw step.reason;
       }
@@ -266,9 +268,9 @@ export class AuthOrchestratorService {
 
       this.logger.log(`User deleted successfully: ${uid}`);
 
-      return { answer: sendResponse(null), signInDeleted };
+      return { answer: sendResponse(null), signInKept };
     } catch (error: any) {
-      return { answer: this.deletionFailed(uid, error), signInDeleted };
+      return { answer: this.deletionFailed(uid, error), signInKept };
     }
   }
 

@@ -478,8 +478,8 @@ export class EverConnectPersonService {
    * run again on an account it already partly deleted.
    *
    * Each account is marked as being deleted ({@link AccountDeletionMarks}) before that last check, and
-   * the mark is removed only when the account is kept, also when its deletion failed: the next run
-   * marks and checks it again. A workspace created for the account at the
+   * the mark is removed only when the account is known to be kept, also when its deletion failed: the
+   * next run marks and checks it again. A workspace created for the account at the
    * same time checks the mark once it wrote the workspace, and undoes it when the mark is there:
    * either this check sees the new workspace (the account is kept), or the creation sees the mark
    * (the workspace is undone). While Rec's deletion of the account runs, the mark is renewed, so the
@@ -539,7 +539,7 @@ export class EverConnectPersonService {
   ): Promise<boolean> {
     let ended: EverConnectAccountDeletion = {
       deleted: false,
-      signInDeleted: false,
+      signInKept: true,
     };
     try {
       ended = await run.whileMarked(() => deleter.delete(uid));
@@ -549,7 +549,7 @@ export class EverConnectPersonService {
       );
     }
     try {
-      await (ended.signInDeleted ? run.finish() : run.callOff());
+      await (ended.signInKept ? run.callOff() : run.finish());
     } catch (error) {
       // The mark stops counting by itself, a day after its last renewal.
       this.logger.warn(

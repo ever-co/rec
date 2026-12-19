@@ -73,7 +73,7 @@ function setup(env: Record<string, string> = {}) {
   const deleter = {
     delete: jest.fn(async (uid: string) => {
       await db.ref(`users/${uid}`).remove();
-      return { deleted: true, signInDeleted: true };
+      return { deleted: true, signInKept: false };
     }),
   };
   const service = new EverConnectPersonService(
@@ -291,7 +291,7 @@ describe('a person deletion request', () => {
     const t = setup({ EVER_CONNECT_PERSON_DELETION_ENABLED: 'true' });
     t.deleter.delete.mockResolvedValueOnce({
       deleted: false,
-      signInDeleted: false,
+      signInKept: true,
     });
     await t.service.onDeletionRequested(t.request('job-d5'));
     expect(t.acks).toEqual([{ job_id: 'job-d5', ...PENDING_DELETION }]);
@@ -351,7 +351,7 @@ describe('a person deletion request', () => {
     const t = setup({ EVER_CONNECT_PERSON_DELETION_ENABLED: 'true' });
     t.deleter.delete.mockResolvedValueOnce({
       deleted: false,
-      signInDeleted: false,
+      signInKept: true,
     });
     // While the pending answer is on its way, the heartbeat finishes the deletion (and its own
     // final answer does not get through).
@@ -399,7 +399,7 @@ describe('a person deletion request', () => {
     const t = setup({ EVER_CONNECT_PERSON_DELETION_ENABLED: 'true' });
     t.deleter.delete.mockResolvedValueOnce({
       deleted: false,
-      signInDeleted: false,
+      signInKept: true,
     });
     await t.service.onDeletionRequested(t.request('job-d8'));
     expect(t.stored('job-d8').incomplete).toBe(true);

@@ -163,7 +163,7 @@ const logger = new Logger('EverConnect');
           let accounts: {
             deleteMarkedUser(uid: string): Promise<{
               answer: { status?: string };
-              signInDeleted: boolean;
+              signInKept: boolean;
             }>;
           } | null = null;
           try {
@@ -178,9 +178,8 @@ const logger = new Logger('EverConnect');
             );
           }
           // EverConnectPersonService marked the account, and renews its mark until this ends.
-          const { answer, signInDeleted } =
-            await accounts.deleteMarkedUser(uid);
-          return { deleted: answer?.status === 'success', signInDeleted };
+          const { answer, signInKept } = await accounts.deleteMarkedUser(uid);
+          return { deleted: answer?.status === 'success', signInKept };
         },
       }),
       inject: [ModuleRef],

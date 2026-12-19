@@ -352,6 +352,27 @@ describe('deleting an account while it creates a workspace', () => {
       expect(marks()).toEqual([{ startedAt: NOW, deletedAt: NOW }]);
     });
 
+    it('whether the sign-in account is gone cannot be told: the mark stays, a workspace is undone', async () => {
+      deleteSignIn.mockImplementationOnce(async (uid: string) => {
+        await mockFirebase.authService.deleteUser(uid);
+        throw new Error('app/network-error');
+      });
+      jest
+        .spyOn(mockFirebase.authService, 'getUser')
+        .mockRejectedValueOnce(new Error('app/network-error'));
+
+      expect((await deleteAccount()).status).toBe(ResStatusEnum.error);
+
+      // The account's record is still there, so a creation under way gets as far as the mark.
+      expect(mockFirebase.db.dump(`users/${UID}`)).not.toBeNull();
+      expect(marks()).toEqual([{ startedAt: NOW, deletedAt: NOW }]);
+      expect((await createWorkspace()).status).toBe(ResStatusEnum.error);
+      expect(administered()).toEqual([]);
+      // Deleting again finishes it.
+      expect((await deleteAccount()).status).toBe(ResStatusEnum.success);
+      expect(mockFirebase.db.dump(`users/${UID}`)).toBeNull();
+    });
+
     it('the mark cannot be written: nothing is checked or deleted', async () => {
       const { set } = FakeReference.prototype;
       jest

@@ -46,8 +46,8 @@ export interface EverConnectAccountDeleter {
 export interface EverConnectAccountDeletion {
   /** `false` when it did not complete (it can be run again). */
   deleted: boolean;
-  /** Whether the sign-in account is gone, which it can be although a later step failed. */
-  signInDeleted: boolean;
+  /** Whether the sign-in account is known to be still there: if not, it is gone or may be. */
+  signInKept: boolean;
 }
 
 export const EVER_CONNECT_ACCOUNT_DELETER = Symbol(
