@@ -30,7 +30,13 @@
       "noSourceURL": "Deze afbeelding heeft geen bron-URL.",
       "problemDeletingVideo": "Er was een probleem bij het verwijderen van uw video.",
       "imageDeleted": "De afbeelding is succesvol verwijderd!",
-      "problemDeletingImage": "Er was een probleem bij het verwijderen van uw afbeelding."
+      "problemDeletingImage": "Er was een probleem bij het verwijderen van uw afbeelding.",
+      "insufficientPermissions": "Onvoldoende rechten.",
+      "fileLoaded": "Bestand succesvol geüpload.",
+      "fileLoadedNamed": "Bestand {{name}} succesvol geüpload.",
+      "imageSaved": "Afbeelding opgeslagen.",
+      "imageSaveError": "De afbeelding kon niet worden opgeslagen.",
+      "videoUploadFailed": "De video kon niet worden geüpload."
     },
     "noComments": "Geen reacties",
     "noItemData": "Geen itemgegevens",
@@ -91,7 +97,12 @@
       "rec": "Schermafbeeldingen en schermopnames",
       "traduora": "Vertaalbeheer voor teams",
       "demand": "Handel en on-demand marktplaatsen",
-      "tech": "Engineers en beheerde agents om in te huren"
+      "tech": "Engineers en beheerde agents om in te huren",
+      "one": "Het open platform onder de Ever-apps",
+      "now": "De open markt voor tijd",
+      "ops": "Controlecentrum voor AI-agents en teams",
+      "pay": "Betalingen die per seconde stromen",
+      "fire": "Lokale AI, afgestemd op uw machine"
     }
   },
   "notFound": {

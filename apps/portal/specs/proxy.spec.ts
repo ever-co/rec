@@ -13,7 +13,7 @@ jest.mock('jwt-decode', () => ({
 }));
 
 import { NextResponse } from 'next/server';
-import { isPublicSharedPath, middleware, signInSearchFor } from '../middleware';
+import { isPublicSharedPath, proxy, signInSearchFor } from '../proxy';
 
 function makeRequest(pathname: string, cookies: Record<string, string> = {}) {
   const nextUrl: any = {
@@ -63,38 +63,38 @@ describe('isPublicSharedPath', () => {
   });
 });
 
-describe('middleware', () => {
+describe('proxy', () => {
   beforeEach(() => jest.clearAllMocks());
 
   it('lets share-link pages through when signed out', () => {
-    expect(middleware(makeRequest('/video/shared/abc'))).toEqual({ kind: 'next' });
-    expect(middleware(makeRequest('/image/shared/abc'))).toEqual({ kind: 'next' });
+    expect(proxy(makeRequest('/video/shared/abc'))).toEqual({ kind: 'next' });
+    expect(proxy(makeRequest('/image/shared/abc'))).toEqual({ kind: 'next' });
   });
 
   it.each(['/media/shared', '/shared-settings', '/video/shared'])(
     'redirects %s to sign-in when signed out',
     (path) => {
-      expect(middleware(makeRequest(path))).toEqual({ kind: 'redirect', pathname: '/auth/login' });
+      expect(proxy(makeRequest(path))).toEqual({ kind: 'redirect', pathname: '/auth/login' });
     },
   );
 
   it('lets the embed player page through when signed out', () => {
-    expect(middleware(makeRequest('/video/shared/embed/abc'))).toEqual({
+    expect(proxy(makeRequest('/video/shared/embed/abc'))).toEqual({
       kind: 'next',
     });
   });
 
   it('lets a signed-in user reach /media/shared', () => {
-    const res = middleware(makeRequest('/media/shared', { refreshToken: 'r', idToken: 'ok' }));
+    const res = proxy(makeRequest('/media/shared', { refreshToken: 'r', idToken: 'ok' }));
     expect(res).toEqual({ kind: 'next' });
   });
 
   it('keeps redirecting /auth to /auth/login', () => {
-    expect(middleware(makeRequest('/auth'))).toEqual({ kind: 'redirect', pathname: '/auth/login' });
+    expect(proxy(makeRequest('/auth'))).toEqual({ kind: 'redirect', pathname: '/auth/login' });
   });
 
   it('sends a signed-out visit of the export page to sign-in', () => {
-    expect(middleware(makeRequest('/settings/data-export'))).toEqual({ kind: 'redirect', pathname: '/auth/login' });
+    expect(proxy(makeRequest('/settings/data-export'))).toEqual({ kind: 'redirect', pathname: '/auth/login' });
   });
 });
 
@@ -110,7 +110,7 @@ describe('the export page through the sign-in', () => {
         return { ...nextUrl };
       },
     };
-    middleware({
+    proxy({
       nextUrl,
       cookies: { get: (name: string) => (cookies[name] ? { value: cookies[name] } : undefined) },
     } as any);

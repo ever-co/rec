@@ -30,7 +30,13 @@
       "noSourceURL": "Dieses Bild hat keine Quell-URL.",
       "problemDeletingVideo": "Beim Versuch, Ihr Video zu löschen, ist ein Problem aufgetreten.",
       "imageDeleted": "Das Bild wurde erfolgreich gelöscht!",
-      "problemDeletingImage": "Beim Versuch, Ihr Bild zu löschen, ist ein Problem aufgetreten."
+      "problemDeletingImage": "Beim Versuch, Ihr Bild zu löschen, ist ein Problem aufgetreten.",
+      "insufficientPermissions": "Unzureichende Berechtigungen.",
+      "fileLoaded": "Datei erfolgreich hochgeladen.",
+      "fileLoadedNamed": "Datei {{name}} erfolgreich hochgeladen.",
+      "imageSaved": "Bild gespeichert.",
+      "imageSaveError": "Das Bild konnte nicht gespeichert werden.",
+      "videoUploadFailed": "Das Video konnte nicht hochgeladen werden."
     },
     "noComments": "Keine Kommentare",
     "noItemData": "Keine Elementdaten",
@@ -91,7 +97,12 @@
       "rec": "Screenshots und Bildschirmaufnahmen",
       "traduora": "Übersetzungsmanagement für Teams",
       "demand": "Handel und On-Demand-Marktplätze",
-      "tech": "Ingenieure und betreute Agenten zum Beauftragen"
+      "tech": "Ingenieure und betreute Agenten zum Beauftragen",
+      "one": "Die offene Plattform unter den Ever-Apps",
+      "now": "Der offene Markt für Zeit",
+      "ops": "Leitstand für KI-Agenten und Teams",
+      "pay": "Zahlungen, die sekundengenau fließen",
+      "fire": "Lokale KI, abgestimmt auf Ihren Rechner"
     }
   },
   "notFound": {

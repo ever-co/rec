@@ -59,6 +59,12 @@ $ease-out: var(--ease-out);
   z-index: 1050;
   width: 18rem;
   max-width: calc(100vw - 16px);
+  // The mark sits in the sidebar brand at the top of the window, so the panel starts about 4rem down. With every Ever
+  // app linked (thirteen rows, about 660px) it is taller than a short window: it scrolls inside the room left below
+  // the mark instead of running past the bottom edge, which the shell clips.
+  max-height: calc(100dvh - 5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 4px;
   border: 1px solid hsl(var(--border));
   border-radius: var(--radius);

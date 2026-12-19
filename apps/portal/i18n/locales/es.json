@@ -30,7 +30,13 @@
       "noSourceURL": "Esta imagen no tiene una URL de origen.",
       "problemDeletingVideo": "Hubo un problema al intentar eliminar su vídeo.",
       "imageDeleted": "¡La imagen ha sido eliminada correctamente!",
-      "problemDeletingImage": "Hubo un problema al intentar eliminar su imagen."
+      "problemDeletingImage": "Hubo un problema al intentar eliminar su imagen.",
+      "insufficientPermissions": "Permisos insuficientes.",
+      "fileLoaded": "Archivo subido correctamente.",
+      "fileLoadedNamed": "Archivo {{name}} subido correctamente.",
+      "imageSaved": "Imagen guardada.",
+      "imageSaveError": "No se pudo guardar la imagen.",
+      "videoUploadFailed": "No se pudo subir el vídeo."
     },
     "noComments": "No hay comentarios",
     "noItemData": "No hay datos del elemento",
@@ -91,7 +97,12 @@
       "rec": "Captura y grabación de pantalla",
       "traduora": "Gestión de traducciones para equipos",
       "demand": "Comercio y marketplaces bajo demanda",
-      "tech": "Ingenieros y agentes gestionados para contratar"
+      "tech": "Ingenieros y agentes gestionados para contratar",
+      "one": "La plataforma abierta bajo las apps de Ever",
+      "now": "El mercado abierto del tiempo",
+      "ops": "Centro de control para agentes de IA y equipos",
+      "pay": "Pagos que fluyen por segundo",
+      "fire": "IA local, ajustada a tu máquina"
     }
   },
   "notFound": {

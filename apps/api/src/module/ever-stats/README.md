@@ -55,7 +55,7 @@ files of that kind.
 ## The vendored contract
 
 `schema/` holds byte-for-byte copies of the public Ever Platform SDK's statistics contract
-(`ever-co/ever-connect-sdk`, the commit in `VENDOR.json`): `ever.stats.v1.json`, `constants.json` and
+(`ever-co/connect-sdk`, the commit in `VENDOR.json`): `ever.stats.v1.json`, `constants.json` and
 the fixtures. `schema.drift.spec.ts` checks every file against the hashes `VENDOR.json` records, and
 `schema.meta.spec.ts` checks that every object is closed and every string bound. To update, copy the
 files again from a newer SDK commit and update `VENDOR.json`. The files keep LF line endings

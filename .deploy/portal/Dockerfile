@@ -129,6 +129,9 @@ ENV SENTRY_ORG=${SENTRY_ORG}
 COPY --from=installer --chown=node:node /app/apps/portal/.next/standalone ./
 COPY --from=installer --chown=node:node /app/apps/portal/.next/static ./apps/portal/.next/static
 COPY --from=installer --chown=node:node /app/apps/portal/public ./apps/portal/public
+# Next 16 leaves the files its built-in error pages load out of the standalone output; without them
+# those pages answer 500 (ChunkLoadError).
+COPY --from=installer --chown=node:node /app/apps/portal/.next/server/chunks ./apps/portal/.next/server/chunks
 
 VOLUME /app/apps/portal/.next/cache
 
