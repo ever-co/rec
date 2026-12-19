@@ -31,7 +31,7 @@ export function signInSearchFor(url: {
   return EXPORT_JOB_ID.test(job) ? `?dataExport=${job}` : '';
 }
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const refreshToken = request.cookies.get('refreshToken');
   const idToken = request.cookies.get('idToken');
 

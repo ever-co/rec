@@ -1,6 +1,8 @@
 //@ts-check
 const { join } = require('path');
-const { withSentryConfig } = require('@sentry/nextjs');
+// @sentry/nextjs 10 (the first Sentry line whose peer range accepts Next 16) moved the build
+// wrapper to its own entry point; importing it from '@sentry/nextjs' is deprecated there.
+const { withSentryConfig } = require('@sentry/nextjs/config');
 
 if (
   process.env.LD_LIBRARY_PATH == null ||
@@ -25,7 +27,12 @@ const nextConfig = {
     includePaths: [join(__dirname, 'styles')],
   },
   images: {
-    domains: ['storage.googleapis.com', 'lh3.googleusercontent.com'],
+    // Next 16 deprecated `images.domains`; remotePatterns is the supported form and allows
+    // exactly the same two hosts over https.
+    remotePatterns: [
+      { protocol: 'https', hostname: 'storage.googleapis.com' },
+      { protocol: 'https', hostname: 'lh3.googleusercontent.com' },
+    ],
   },
   async redirects() {
     return [
@@ -37,14 +44,19 @@ const nextConfig = {
     ];
   },
 
-  //Load fonts from API
   async rewrites() {
-    return [
-      {
-        source: '/fonts/:path*',
-        destination: 'https://api.rec.so/fonts/:path*',
-      },
-    ];
+    return {
+      //Load fonts from API
+      afterFiles: [
+        {
+          source: '/fonts/:path*',
+          destination: 'https://api.rec.so/fonts/:path*',
+        },
+      ],
+      // Next takes the folder `app/` (services, store) for an App Router and answers unknown
+      // addresses with its own page. This keeps `pages/404.tsx`, which leads back to the home page.
+      fallback: [{ source: '/:path*', destination: '/404' }],
+    };
   },
 };
 
