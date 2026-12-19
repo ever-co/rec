@@ -44,20 +44,18 @@ const nextConfig = {
     ];
   },
 
-  async rewrites() {
-    return {
-      //Load fonts from API
-      afterFiles: [
-        {
-          source: '/fonts/:path*',
-          destination: 'https://api.rec.so/fonts/:path*',
-        },
-      ],
-      // Next takes the folder `app/` (services, store) for an App Router and answers unknown
-      // addresses with its own page. This keeps `pages/404.tsx`, which leads back to the home page.
-      fallback: [{ source: '/:path*', destination: '/404' }],
-    };
-  },
+  rewrites: async () => ({
+    //Load fonts from API
+    afterFiles: [
+      {
+        source: '/fonts/:path*',
+        destination: 'https://api.rec.so/fonts/:path*',
+      },
+    ],
+    // Next takes the folder `app/` (services, store) for an App Router and answers unknown
+    // addresses with its own page. This keeps `pages/404.tsx`, which leads back to the home page.
+    fallback: [{ source: '/:path*', destination: '/404' }],
+  }),
 };
 
 const sentryWebpackPluginOptions = {
