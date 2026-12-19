@@ -51,6 +51,7 @@ describe('deleting an account while it creates a workspace', () => {
   let users: UserService;
   let workspaces: WorkspacesService;
   let orchestrator: AuthOrchestratorService;
+  let sweeps: AccountDeletionSweepService;
   let now: number;
   /** Runs in place of the deletion of the shares, so while the deletion runs. */
   const removeShared = jest.fn(async (): Promise<null> => null);
@@ -122,7 +123,6 @@ describe('deleting an account while it creates a workspace', () => {
       providers: [
         { provide: FirebaseAdminService, useValue: firebaseAdmin },
         UserService,
-        AccountDeletionSweepService,
         WorkspaceUtilitiesService,
         WorkspaceMembersService,
         WorkspacesService,
@@ -145,6 +145,7 @@ describe('deleting an account while it creates a workspace', () => {
       {} as any,
       {} as any,
     );
+    sweeps = new AccountDeletionSweepService(users, orchestrator);
   });
 
   afterEach(async () => {
@@ -256,7 +257,6 @@ describe('deleting an account while it creates a workspace', () => {
 
     expect(checking).toEqual([{ startedAt: NOW }]);
     expect(marks()).toEqual([{ startedAt: NOW, deletedAt: NOW }]);
-    const sweeps = module.get(AccountDeletionSweepService);
     now = NOW + ACCOUNT_DELETION_MARK_KEPT_MS;
     expect(await users.deletionStarted(UID)).toBe(true);
     await sweeps.sweep();
@@ -285,7 +285,7 @@ describe('deleting an account while it creates a workspace', () => {
         beats.forEach((beat) => beat());
         await settle();
       }
-      await module.get(AccountDeletionSweepService).sweep();
+      await sweeps.sweep();
       created = await createWorkspace();
       return null;
     });
@@ -365,12 +365,15 @@ describe('deleting an account while it creates a workspace', () => {
 
       // The account's record is still there, so a creation under way gets as far as the mark.
       expect(mockFirebase.db.dump(`users/${UID}`)).not.toBeNull();
-      expect(marks()).toEqual([{ startedAt: NOW, deletedAt: NOW }]);
+      expect(marks()).toEqual([
+        { startedAt: NOW, aliveAt: NOW, unfinished: true },
+      ]);
       expect((await createWorkspace()).status).toBe(ResStatusEnum.error);
       expect(administered()).toEqual([]);
-      // Deleting again finishes it.
-      expect((await deleteAccount()).status).toBe(ResStatusEnum.success);
+      // The sweep can tell, and finishes it.
+      await sweeps.sweep();
       expect(mockFirebase.db.dump(`users/${UID}`)).toBeNull();
+      expect(marks()).toEqual([{ startedAt: NOW, deletedAt: NOW }]);
     });
 
     it('the mark cannot be written: nothing is checked or deleted', async () => {
@@ -405,17 +408,19 @@ describe('deleting an account while it creates a workspace', () => {
         await mockFirebase.authService.deleteUser(uid);
       });
 
-      expect((await deleteAccount()).status).toBe(ResStatusEnum.error);
+      // The sign-in account goes, so the answer is a success; the sweep deletes the shares.
+      expect((await deleteAccount()).status).toBe(ResStatusEnum.success);
 
-      // The sign-in account is gone, so a workspace must not name it as its admin.
+      // A workspace must not name the deleted account as its admin.
       expect(signInExists()).toBe(false);
       expect(created.status).toBe(ResStatusEnum.error);
       expect(administered()).toEqual([]);
+      expect(marks()).toEqual([
+        { startedAt: NOW, aliveAt: NOW, unfinished: true },
+      ]);
+      await sweeps.sweep();
+      expect(removeShared).toHaveBeenCalledTimes(2);
       expect(marks()).toEqual([{ startedAt: NOW, deletedAt: NOW }]);
-      // Deleting again finishes it, and leaves no mark behind that does not expire.
-      expect((await deleteAccount()).status).toBe(ResStatusEnum.success);
-      expect(mockFirebase.db.dump(`users/${UID}`)).toBeNull();
-      expect(marks().every((mark) => mark.deletedAt === NOW)).toBe(true);
     });
   });
 });

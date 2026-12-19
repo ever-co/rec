@@ -140,7 +140,9 @@ export class AuthController {
    * Deletes the signed-in account. An account not deleted is answered with an HTTP error and the
    * usual body (`status: "error"`), so that no client takes it for a deletion: 409 while the
    * account is the admin of a workspace (`error.code` `workspace_admin`, the message naming the
-   * workspaces; nothing was deleted), 500 when the deletion failed (deleting again finishes it).
+   * workspaces; nothing was deleted), 500 when the deletion failed and the account is still there,
+   * or may be (it can be deleted again). 200 once the sign-in account is gone: anything else of the
+   * account that could not be deleted is deleted later, by the sweep.
    */
   @UseGuards(AuthGuard)
   @Delete('user')

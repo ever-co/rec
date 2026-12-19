@@ -20,6 +20,7 @@ import {
   ACCOUNT_DELETION_MARK_BEAT_MS,
   ACCOUNT_DELETION_MARK_KEPT_MS,
   AccountDeletionMarks,
+  AccountDeletionOutcome,
 } from '../../../common/account-deletion-marks';
 import { readEverConnectConfig } from '../ever-connect.config';
 import { EVER_CONNECT_PATHS } from '../ever-connect.types';
@@ -63,10 +64,10 @@ function setup() {
   const hooks: { beforeDelete?: () => Promise<void> } = {};
   const time = { now: NOW };
   const deleter = {
-    delete: jest.fn(async (uid: string) => {
+    delete: jest.fn(async (uid: string): Promise<AccountDeletionOutcome> => {
       if (hooks.beforeDelete) await hooks.beforeDelete();
       await db.ref(`users/${uid}`).remove();
-      return { deleted: true, signInKept: false };
+      return 'deleted';
     }),
   };
   const person = new EverConnectPersonService(
@@ -96,7 +97,8 @@ function setup() {
   );
   const deletions = {
     deletionStarted: (uid: string) => accounts.started(uid),
-    sweep: (now?: number) => accounts.sweep(now),
+    // Whenever it runs here while a deletion does, the sign-in account is still there.
+    sweep: (now?: number) => accounts.sweep(async () => 'kept', now),
   };
   const utilities = new WorkspaceUtilitiesService();
   const workspaces = new WorkspacesService(
@@ -326,10 +328,7 @@ describe('a deletion for Ever Platform while the account creates a workspace', (
   });
 
   it.each([
-    [
-      'answers that it failed',
-      async () => ({ deleted: false, signInKept: true }),
-    ],
+    ['answers that it failed', async () => 'kept' as const],
     ['did not start', async () => Promise.reject(new Error('missing'))],
   ])(
     'a deletion that %s and kept the account leaves no mark, and the account can create workspaces',
@@ -348,21 +347,25 @@ describe('a deletion for Ever Platform while the account creates a workspace', (
     },
   );
 
-  it('a deletion that failed, the sign-in account not known to be kept, keeps its mark', async () => {
-    const t = setup();
-    t.deleter.delete.mockImplementationOnce(async () => ({
-      deleted: false,
-      signInKept: false,
-    }));
+  it.each(['unknown', 'unfinished'] as const)(
+    'a deletion that ended %s keeps its mark, left open for the sweep',
+    async (outcome) => {
+      const t = setup();
+      t.deleter.delete.mockResolvedValueOnce(outcome);
 
-    await t.requestDeletion();
+      await t.requestDeletion();
 
-    expect(Object.values(t.marks())).toEqual([
-      { startedAt: NOW, deletedAt: NOW },
-    ]);
-    expect((await t.createWorkspace()).status).toBe(ResStatusEnum.error);
-    expect(t.administered()).toEqual([]);
-  });
+      expect(Object.values(t.marks())).toEqual([
+        { startedAt: NOW, aliveAt: NOW, unfinished: true },
+      ]);
+      expect(t.db.dump('ever_connect/person_requests/job-d1')).toMatchObject({
+        result: 'failed',
+        incomplete: true,
+      });
+      expect((await t.createWorkspace()).status).toBe(ResStatusEnum.error);
+      expect(t.administered()).toEqual([]);
+    },
+  );
 
   it('created while a slow deletion runs past a day: the mark is still there, the workspace is undone', async () => {
     const t = setup();

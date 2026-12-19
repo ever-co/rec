@@ -5,14 +5,21 @@ import {
   AccountDeletionSweepService,
 } from './account-deletion-sweep.service';
 
-describe('the sweep of the expired account deletion marks', () => {
-  const sweepDeletionMarks = jest.fn(async () => 0);
+describe('the sweep of the account deletions', () => {
+  const sweepDeletionMarks = jest.fn<
+    Promise<number>,
+    [(uid: string) => Promise<string>]
+  >(async () => 0);
+  const finishDeletion = jest.fn(async () => 'deleted');
   let service: AccountDeletionSweepService;
 
   beforeEach(() => {
     jest.useFakeTimers();
     sweepDeletionMarks.mockReset().mockResolvedValue(0);
-    service = new AccountDeletionSweepService({ sweepDeletionMarks } as any);
+    service = new AccountDeletionSweepService(
+      { sweepDeletionMarks } as any,
+      { finishDeletion } as any,
+    );
     service.onApplicationBootstrap();
   });
 
@@ -31,6 +38,9 @@ describe('the sweep of the expired account deletion marks', () => {
     await jest.advanceTimersByTimeAsync(1);
     expect(sweepDeletionMarks).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledTimes(1);
+    // The deletions left open are finished by the account deletion itself.
+    await sweepDeletionMarks.mock.calls[0][0]('uid-1');
+    expect(finishDeletion).toHaveBeenCalledWith('uid-1');
 
     await jest.advanceTimersByTimeAsync(2 * ACCOUNT_DELETION_SWEEP_MS);
     expect(sweepDeletionMarks).toHaveBeenCalledTimes(3);

@@ -8,6 +8,7 @@ import { Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   AccountDeletionMarks,
+  AccountDeletionOutcome,
   AccountDeletionRun,
 } from '../../../common/account-deletion-marks';
 import { EVER_COUNTER_EVENTS } from '../../../common/events/ever-counters.events';
@@ -203,9 +204,14 @@ export class UserService {
     return this.deletionMarks.started(uid);
   }
 
-  /** Removes the account deletion marks that no longer count; answers how many. */
-  sweepDeletionMarks(): Promise<number> {
-    return this.deletionMarks.sweep();
+  /**
+   * Has `finish` finish the account deletions left open and removes the marks of those that are over
+   * ({@link AccountDeletionMarks.sweep}); answers how many marks it removed.
+   */
+  sweepDeletionMarks(
+    finish: (uid: string) => Promise<AccountDeletionOutcome>,
+  ): Promise<number> {
+    return this.deletionMarks.sweep(finish);
   }
 
   /**
@@ -239,10 +245,11 @@ export class UserService {
   }
 
   /**
-   * Whether the sign-in account is still there after deleting it failed: the deletion can reach
-   * Firebase and only its answer get lost. `undefined` when that cannot be told either.
+   * Whether the sign-in account is still there. Asked after deleting it failed (the deletion can
+   * reach Firebase and only its answer get lost), and before a deletion left open is finished.
+   * `undefined` when that cannot be told.
    */
-  private async signInExists(uid: string): Promise<boolean | undefined> {
+  async signInExists(uid: string): Promise<boolean | undefined> {
     try {
       await this.firebaseAdminService.getUser(uid);
       return true;

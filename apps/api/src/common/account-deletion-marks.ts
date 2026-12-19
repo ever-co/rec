@@ -17,15 +17,30 @@ export const ACCOUNT_DELETIONS_PATH = 'ever_connect/account_deletions';
 
 /**
  * `ever_connect/account_deletions/<uid>/<run>`: one attempt to delete the account, from just before
- * its last check of what holds the account. Removed when the account was kept; once it is deleted,
- * `deletedAt` is set. While the deletion runs, `aliveAt` is set again every
- * {@link ACCOUNT_DELETION_MARK_BEAT_MS}.
+ * its last check of what holds the account. Removed when the account was kept; once nothing of it
+ * is left, `deletedAt` is set. While the deletion runs, `aliveAt` is set again every
+ * {@link ACCOUNT_DELETION_MARK_BEAT_MS}. `unfinished` is set when it ended and left something to
+ * finish ({@link AccountDeletionMarks.sweep}).
  */
 export interface AccountDeletionMark {
   startedAt: number;
   aliveAt?: number;
   deletedAt?: number;
+  unfinished?: boolean;
 }
+
+/**
+ * How a deletion of an account ended:
+ * - `kept`: the sign-in account is still there;
+ * - `unknown`: Firebase answered neither the deletion of the sign-in account nor the lookup after it;
+ * - `unfinished`: the sign-in account is gone, and something else of the account is left;
+ * - `deleted`: nothing is left.
+ */
+export type AccountDeletionOutcome =
+  | 'kept'
+  | 'unknown'
+  | 'unfinished'
+  | 'deleted';
 
 /**
  * How long an account deletion's mark counts after its last sign of life (its start, a beat while
@@ -44,10 +59,12 @@ export const ACCOUNT_DELETION_MARK_BEAT_MS = 3600 * 1000;
 export interface AccountDeletionRun {
   /** Runs `work` (the deletion, or its check and the deletion) and renews the mark meanwhile. */
   whileMarked<T>(work: () => Promise<T>): Promise<T>;
-  /** The account is kept: the mark goes, and the account can create workspaces again. */
-  callOff(): Promise<void>;
-  /** The account is deleted: the mark counts for {@link ACCOUNT_DELETION_MARK_KEPT_MS} more. */
-  finish(): Promise<void>;
+  /**
+   * Ends the attempt. `kept`: the mark goes, and the account can create workspaces again. Any other
+   * outcome: the mark counts for {@link ACCOUNT_DELETION_MARK_KEPT_MS} more, and unless the account
+   * is `deleted`, the sweep finishes the deletion.
+   */
+  end(outcome: AccountDeletionOutcome): Promise<void>;
 }
 
 /** Writes, reads and clears the account deletion marks (Admin SDK; clients are denied there). */
@@ -84,9 +101,15 @@ export class AccountDeletionMarks {
           clearInterval(beat);
         }
       },
-      callOff: () => mark.remove(),
-      // The whole mark again, as a renewal does: without its start it would not count.
-      finish: () => mark.update({ ...begun, deletedAt: this.clock() }),
+      end: (outcome) => {
+        if (outcome === 'kept') return mark.remove();
+        // The whole mark again, as a renewal does: without its start it would not count.
+        const ended: AccountDeletionMark =
+          outcome === 'deleted'
+            ? { ...begun, deletedAt: this.clock() }
+            : { ...begun, aliveAt: this.clock(), unfinished: true };
+        return mark.update(ended);
+      },
     };
   }
 
@@ -109,32 +132,88 @@ export class AccountDeletionMarks {
   }
 
   /**
-   * Deletes the marks whose last sign of life (start, beat or end) is more than
-   * {@link ACCOUNT_DELETION_MARK_KEPT_MS} ago, done or not; answers how many. A deletion still
-   * running renews its mark, so it keeps it while a renewal reaches the database at least once a
-   * day: each mark is removed in a transaction that checks it again, and one renewed since it was
-   * read stays. After a whole day of failed renewals the mark goes, until the next renewal.
+   * Removes the marks of the deletions that are over (a day after they ended), and has `finish`
+   * finish the deletions left open ({@link isLeftOpen}), one account after the other; answers how
+   * many marks it removed. `finish` looks whether the sign-in account is gone, deletes what is left
+   * of the account if so, and never throws. A `kept` account loses the mark, so it can create
+   * workspaces again; a `deleted` one keeps it for another day; any other mark stays for the next
+   * sweep, however old it is, since it is all that still tells of the deletion.
+   *
+   * A deletion still running renews its mark, so it is left alone while a renewal reaches the
+   * database at least once a day: each mark is changed in a transaction that checks it again, and
+   * one renewed since it was read stays. Two processes may sweep at the same time: what is left of
+   * an account can be deleted twice.
    */
-  async sweep(now = this.clock()): Promise<number> {
+  async sweep(
+    finish: (uid: string) => Promise<AccountDeletionOutcome>,
+    now = this.clock(),
+  ): Promise<number> {
     const all = ((await this.ref(ACCOUNT_DELETIONS_PATH).get()).val() ??
       {}) as Record<string, Record<string, AccountDeletionMark>>;
-    const remove = async (path: string) => {
-      let found = false;
-      const { committed } = await this.ref(path).transaction(
-        (current: AccountDeletionMark | null) => {
-          found = current !== null;
-          return current === null || isExpired(current, now) ? null : undefined;
-        },
-      );
-      return committed && found;
-    };
-    const removals = Object.entries(all).flatMap(([uid, runs]) =>
-      Object.entries(runs ?? {})
-        .filter(([, mark]) => isExpired(mark, now))
-        .map(([run]) => remove(`${ACCOUNT_DELETIONS_PATH}/${uid}/${run}`)),
-    );
-    return (await Promise.all(removals)).filter(Boolean).length;
+    let removed = 0;
+    for (const [uid, runs] of Object.entries(all)) {
+      const marks = Object.entries(runs ?? {});
+      for (const [run, mark] of marks) {
+        if (
+          isOver(mark, now) &&
+          (await this.settle(uid, run, isOver, null, now))
+        ) {
+          removed += 1;
+        }
+      }
+      const open = marks.filter(([, mark]) => isLeftOpen(mark, now));
+      if (!open.length) continue;
+      const outcome = await finish(uid);
+      if (outcome !== 'kept' && outcome !== 'deleted') continue;
+      for (const [run, { startedAt }] of open) {
+        const ended =
+          outcome === 'kept' ? null : { startedAt, deletedAt: this.clock() };
+        const settled = await this.settle(uid, run, isLeftOpen, ended, now);
+        if (settled && !ended) removed += 1;
+      }
+    }
+    return removed;
   }
+
+  /** Writes `next` in place of the mark if `still` holds for it; answers whether it did. */
+  private async settle(
+    uid: string,
+    run: string,
+    still: (mark: AccountDeletionMark, now: number) => boolean,
+    next: AccountDeletionMark | null,
+    now: number,
+  ): Promise<boolean> {
+    let found = false;
+    const { committed } = await this.ref(
+      `${ACCOUNT_DELETIONS_PATH}/${uid}/${run}`,
+    ).transaction((current: AccountDeletionMark | null) => {
+      found = current !== null;
+      // Not read yet, or removed meanwhile: there is nothing to write over.
+      if (current === null) return null;
+      return still(current, now) ? next : undefined;
+    });
+    return committed && found;
+  }
+}
+
+/** The mark of a deletion that ended a day ago, or one without its start (never written here). */
+function isOver(mark: AccountDeletionMark | null, now: number): boolean {
+  return (
+    typeof mark?.startedAt !== 'number' ||
+    (typeof mark.deletedAt === 'number' && isExpired(mark, now))
+  );
+}
+
+/**
+ * The mark of a deletion that nobody is working on and that may have left something of the account:
+ * it ended `unfinished`, or it gave no sign of life for a day (its process stopped).
+ */
+function isLeftOpen(mark: AccountDeletionMark | null, now: number): boolean {
+  return (
+    typeof mark?.startedAt === 'number' &&
+    typeof mark.deletedAt !== 'number' &&
+    (mark.unfinished === true || isExpired(mark, now))
+  );
 }
 
 /** A mark without its start (never written here) is expired too. */

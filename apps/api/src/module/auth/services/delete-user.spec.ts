@@ -2,8 +2,8 @@
  * `DELETE /api/v1/auth/user` (`AuthOrchestratorService.deleteUser`): deleting an account removes
  * its database record `users/<uid>`, which holds the email, the display name, the screenshot and
  * video records and the stored OAuth tokens (Google Drive, Dropbox, Jira). The record goes only
- * once the shares, the files and the sign-in account are gone, and workspaces, shares and the
- * data of other users stay as they are. The Ever ID links of the account (`ever_identities/<key>`,
+ * once the sign-in account is gone, and workspaces, shares and the data of other users stay as they
+ * are. What could not be deleted then is deleted by the sweep (`AccountDeletionSweepService`). The Ever ID links of the account (`ever_identities/<key>`,
  * which holds the e-mail, the Ever ID subject and the person id, and `ever_identities_by_uid/<uid>`)
  * go too, removed by the Ever ID module's handler of the deleted-account event.
  */
@@ -11,11 +11,16 @@ import { Logger } from '@nestjs/common';
 import { EventEmitter2, EventEmitterModule } from '@nestjs/event-emitter';
 import { Test, TestingModule } from '@nestjs/testing';
 import { InMemoryFirebaseApp } from '../../../../test/support/in-memory-firebase';
+import {
+  ACCOUNT_DELETION_MARK_KEPT_MS,
+  ACCOUNT_DELETIONS_PATH,
+} from '../../../common/account-deletion-marks';
 import { EVER_COUNTER_EVENTS } from '../../../common/events/ever-counters.events';
 import { ResStatusEnum } from '../../../enums/ResStatusEnum';
 import { EverIdAccountDeletedListener } from '../../ever-id/services/ever-id-account-deleted.listener';
 import { EverIdLinkService } from '../../ever-id/services/ever-id-link.service';
 import { FirebaseAdminService } from '../../firebase/services/firebase-admin.service';
+import { AccountDeletionSweepService } from './account-deletion-sweep.service';
 import { AuthOrchestratorService } from './auth-orchestrator.service';
 import { UserProfileService } from './user-profile.service';
 import { UserService } from './user.service';
@@ -28,6 +33,8 @@ describe('deleting an account', () => {
   let failAuthDeletion: boolean;
   let failRecordRemoval: boolean;
   let failLinkLookup: boolean;
+  let failFiles: boolean;
+  let failSignInLookup: boolean;
 
   const firebaseAdmin = () =>
     ({
@@ -41,7 +48,17 @@ describe('deleting an account', () => {
         }
         return ref;
       },
-      getStorageBucket: () => firebase.bucket,
+      getStorageBucket: () =>
+        failFiles
+          ? Object.assign(Object.create(firebase.bucket), {
+              deleteFiles: () =>
+                Promise.reject(new Error('storage/unavailable')),
+            })
+          : firebase.bucket,
+      getUser: (uid: string) =>
+        failSignInLookup
+          ? Promise.reject(new Error('app/network-error'))
+          : firebase.authService.getUser(uid),
       deleteUser: async (uid: string) => {
         if (failAuthDeletion) {
           throw new Error('auth/internal-error');
@@ -91,6 +108,8 @@ describe('deleting an account', () => {
     failAuthDeletion = false;
     failRecordRemoval = false;
     failLinkLookup = false;
+    failFiles = false;
+    failSignInLookup = false;
     removeShared.mockClear();
 
     firebase.authService.addUser({ uid: 'uid-1', email: 'one@example.test' });
@@ -242,24 +261,122 @@ describe('deleting an account', () => {
     await expect(links.listForUser('uid-1')).resolves.toHaveLength(2);
   });
 
-  it('a retry removes the record when the first attempt deleted only the sign-in account', async () => {
-    const deletedEvents: unknown[] = [];
-    events.on(EVER_COUNTER_EVENTS.userDeleted, (event) =>
-      deletedEvents.push(event),
-    );
+  describe('once the sign-in account is gone and something else is left', () => {
+    const START = Date.UTC(2026, 11, 19, 9, 0, 0);
+    let now: number;
 
-    failRecordRemoval = true;
-    const first = await orchestrator().deleteUser('uid-1');
+    /** The sweep that every API process runs each hour. */
+    const sweep = () =>
+      new AccountDeletionSweepService(
+        new UserService(firebaseAdmin(), events),
+        orchestrator(),
+      ).sweep();
+    const marks = (): any[] =>
+      Object.values(firebase.db.dump(`${ACCOUNT_DELETIONS_PATH}/uid-1`) ?? {});
+    const open = { startedAt: START, aliveAt: START, unfinished: true };
+    const files = () => [...firebase.bucket.objects.keys()];
+    /** Nothing of uid-1 is left, and everything of uid-2. */
+    const expectOnlyTheOtherUser = () => {
+      expect(firebase.authService.users.has('uid-1')).toBe(false);
+      expect(files()).toEqual(['users/uid-2/screenshots/b.png']);
+      expect(firebase.db.dump('users/uid-1')).toBeNull();
+      expect(firebase.db.dump('ever_identities_by_uid/uid-1')).toBeNull();
+      expect(JSON.stringify(firebase.db.dump())).not.toContain(
+        'one@example.test',
+      );
+      expect(firebase.authService.users.has('uid-2')).toBe(true);
+      expect(firebase.db.dump('users/uid-2')).not.toBeNull();
+    };
 
-    expect(first.status).toBe(ResStatusEnum.error);
-    expect(firebase.authService.users.has('uid-1')).toBe(false);
-    expect(firebase.db.dump('users/uid-1')).not.toBeNull();
+    beforeEach(() => {
+      now = START;
+      jest.spyOn(Date, 'now').mockImplementation(() => now);
+      jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    });
 
-    failRecordRemoval = false;
-    const retry = await orchestrator().deleteUser('uid-1');
+    it('its files: the e-mail, the tokens and the Ever ID links go at once, the files with the sweep', async () => {
+      failFiles = true;
 
-    expect(retry.status).toBe(ResStatusEnum.success);
-    expect(firebase.db.dump('users/uid-1')).toBeNull();
-    expect(deletedEvents).toHaveLength(1);
+      const result = await orchestrator().deleteUser('uid-1');
+
+      // Its owner cannot sign in again, so cannot be asked to delete it again.
+      expect(result.status).toBe(ResStatusEnum.success);
+      expect(firebase.authService.users.has('uid-1')).toBe(false);
+      expect(JSON.stringify(firebase.db.dump())).not.toContain(
+        'one@example.test',
+      );
+      expect(files()).toContain('users/uid-1/screenshots/a.png');
+      expect(marks()).toEqual([open]);
+
+      failFiles = false;
+      await sweep();
+
+      expectOnlyTheOtherUser();
+      expect(marks()).toEqual([{ startedAt: START, deletedAt: START }]);
+    });
+
+    it('its record: the sweep tries again until it is gone, however long that takes', async () => {
+      const counted: unknown[] = [];
+      events.on(EVER_COUNTER_EVENTS.userDeleted, (event) =>
+        counted.push(event),
+      );
+      failRecordRemoval = true;
+      expect((await orchestrator().deleteUser('uid-1')).status).toBe(
+        ResStatusEnum.success,
+      );
+
+      now = START + 3 * ACCOUNT_DELETION_MARK_KEPT_MS;
+      await sweep();
+      expect(firebase.db.dump('users/uid-1')).not.toBeNull();
+      expect(marks()).toEqual([open]);
+
+      failRecordRemoval = false;
+      await sweep();
+      expectOnlyTheOtherUser();
+      expect(marks()).toEqual([{ startedAt: START, deletedAt: now }]);
+      expect(counted).toHaveLength(1);
+
+      // Over: the mark goes a day later.
+      now += ACCOUNT_DELETION_MARK_KEPT_MS + 1;
+      await sweep();
+      expect(marks()).toEqual([]);
+    });
+
+    it('everything, since the process stopped: the sweep finishes it once the mark is a day old', async () => {
+      await new UserService(firebaseAdmin(), events).markDeletion('uid-1');
+      await firebase.authService.deleteUser('uid-1');
+
+      // It may still run in another process.
+      now = START + ACCOUNT_DELETION_MARK_KEPT_MS;
+      await sweep();
+      expect(firebase.db.dump('users/uid-1')).not.toBeNull();
+
+      now += 1;
+      await sweep();
+      expectOnlyTheOtherUser();
+      expect(marks()).toEqual([{ startedAt: START, deletedAt: now }]);
+    });
+
+    it('the sweep deletes nothing of an account that is still there, and it can create workspaces again', async () => {
+      failAuthDeletion = true;
+      failSignInLookup = true;
+      const before = firebase.db.dump('users/uid-1');
+
+      // Neither the deletion nor the lookup is answered, so nobody can tell.
+      expect((await orchestrator().deleteUser('uid-1')).status).toBe(
+        ResStatusEnum.error,
+      );
+      await sweep();
+      expect(marks()).toEqual([open]);
+
+      failSignInLookup = false;
+      await sweep();
+
+      expect(marks()).toEqual([]);
+      expect(firebase.authService.users.has('uid-1')).toBe(true);
+      expect(firebase.db.dump('users/uid-1')).toEqual(before);
+      await expect(links.listForUser('uid-1')).resolves.toHaveLength(2);
+    });
   });
 });
