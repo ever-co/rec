@@ -1,10 +1,8 @@
 import { Global, Logger, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ModuleRef } from '@nestjs/core';
-import {
-  EVER_CONNECT_ACCOUNT_DELETIONS,
-  EVER_CONNECT_WORKSPACE_LINK_READER,
-} from '../../common/ever-platform/tokens';
+import type { AccountDeletionOutcome } from '../../common/account-deletion-marks';
+import { EVER_CONNECT_WORKSPACE_LINK_READER } from '../../common/ever-platform/tokens';
 import { EverInstanceModule } from '../ever-instance/ever-instance.module';
 import { EVER_CONNECT_OIDC_CONFIG } from '../ever-id/ever-id.tokens';
 import {
@@ -63,8 +61,8 @@ const logger = new Logger('EverConnect');
  * timer and no client exist. Loaded but not connected, it sends nothing until the operator
  * connects. See `docs/ever-platform/ever-platform-connection.md`.
  *
- * Global so that the optional touch points outside it (the workspace handle, the account
- * deletions under way, the Ever ID client settings) can inject their token with `@Optional()`.
+ * Global so that the optional touch points outside it (the workspace handle, the Ever ID client
+ * settings) can inject their token with `@Optional()`.
  */
 @Global()
 @Module({
@@ -164,7 +162,9 @@ const logger = new Logger('EverConnect');
             // eslint-disable-next-line @typescript-eslint/no-require-imports
             require('../auth/services/auth-orchestrator.service');
           let accounts: {
-            deleteUser(uid: string): Promise<{ status?: string }>;
+            deleteMarkedUser(uid: string): Promise<{
+              outcome: AccountDeletionOutcome;
+            }>;
           } | null = null;
           try {
             accounts = moduleRef.get(AuthOrchestratorService, { strict: false });
@@ -177,8 +177,8 @@ const logger = new Logger('EverConnect');
               { code: 'account_deletion_missing' },
             );
           }
-          const answer = await accounts.deleteUser(uid);
-          return answer?.status === 'success';
+          // EverConnectPersonService marked the account, and renews its mark until this ends.
+          return (await accounts.deleteMarkedUser(uid)).outcome;
         },
       }),
       inject: [ModuleRef],
@@ -186,10 +186,6 @@ const logger = new Logger('EverConnect');
     {
       provide: EVER_CONNECT_WORKSPACE_LINK_READER,
       useExisting: EverConnectLinksService,
-    },
-    {
-      provide: EVER_CONNECT_ACCOUNT_DELETIONS,
-      useExisting: EverConnectPersonService,
     },
     {
       provide: EVER_CONNECT_OIDC_CONFIG,
@@ -200,10 +196,6 @@ const logger = new Logger('EverConnect');
       inject: [EverConnectOidcService],
     },
   ],
-  exports: [
-    EVER_CONNECT_WORKSPACE_LINK_READER,
-    EVER_CONNECT_ACCOUNT_DELETIONS,
-    EVER_CONNECT_OIDC_CONFIG,
-  ],
+  exports: [EVER_CONNECT_WORKSPACE_LINK_READER, EVER_CONNECT_OIDC_CONFIG],
 })
 export class EverConnectModule {}

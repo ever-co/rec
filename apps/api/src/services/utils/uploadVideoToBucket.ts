@@ -5,6 +5,7 @@ import { join } from 'path';
 import { pipeline } from 'stream/promises';
 import { TMP_PATH_FIXED } from 'src/enums/tmpPathsEnums';
 import { fixVideoWithFFMPEG } from './fixVideoWithFFMPEG';
+import { rejectWithoutRequest } from '../../common/logging/without-request';
 
 /**
  * @internal
@@ -78,9 +79,8 @@ export async function uploadVideoToBucket({
     // in-memory save had none, so the bucket file gets the content type read from its name. The
     // pipeline settles once the upload is complete or failed (a file that cannot be read fails it
     // and ends the bucket write), before the temporary file is removed below.
-    await pipeline(
-      createReadStream(fullFilepath),
-      bucketRef.createWriteStream(),
+    await rejectWithoutRequest(
+      pipeline(createReadStream(fullFilepath), bucketRef.createWriteStream()),
     );
 
     return bucketRef;

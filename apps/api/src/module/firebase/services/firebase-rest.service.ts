@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { HttpService } from 'nestjs-http-promise';
+import { rejectWithoutRequest } from '../../../common/logging/without-request';
 
 export interface IFirebaseRestError {
   error: {
@@ -39,7 +40,9 @@ export class FirebaseRestService {
     data: U,
   ): Promise<{ data: T }> {
     try {
-      return this.httpService.post<T>(this.url(path), data);
+      return rejectWithoutRequest(
+        this.httpService.post<T>(this.url(path), data),
+      );
     } catch (error) {
       this.logger.error(
         `Firebase REST API error: ${error.message}`,
@@ -60,7 +63,9 @@ export class FirebaseRestService {
     data: U,
   ): Promise<{ data: T }> {
     try {
-      return this.httpService.put<T>(this.url(path), data);
+      return rejectWithoutRequest(
+        this.httpService.put<T>(this.url(path), data),
+      );
     } catch (error) {
       this.logger.error(
         `Firebase REST API error: ${error.message}`,
@@ -78,7 +83,9 @@ export class FirebaseRestService {
 
   public async get<T = any>(path: string): Promise<{ data: T }> {
     try {
-      return this.httpService.get<T>(this.url(path));
+      return rejectWithoutRequest(
+        this.httpService.get<T>(this.url(path)),
+      );
     } catch (error) {
       this.logger.error(
         `Firebase REST API error: ${error.message}`,
@@ -96,7 +103,9 @@ export class FirebaseRestService {
 
   public async delete<T = any>(path: string): Promise<{ data: T }> {
     try {
-      return this.httpService.delete<T>(this.url(path));
+      return rejectWithoutRequest(
+        this.httpService.delete<T>(this.url(path)),
+      );
     } catch (error) {
       this.logger.error(
         `Firebase REST API error: ${error.message}`,
@@ -117,7 +126,9 @@ export class FirebaseRestService {
     data: U,
   ): Promise<{ data: T }> {
     try {
-      return this.httpService.patch<T>(this.url(path), data);
+      return rejectWithoutRequest(
+        this.httpService.patch<T>(this.url(path), data),
+      );
     } catch (error) {
       this.logger.error(
         `Firebase REST API error: ${error.message}`,

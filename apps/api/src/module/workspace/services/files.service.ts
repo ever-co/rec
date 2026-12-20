@@ -60,6 +60,7 @@ import {
   EVER_COUNTER_EVENTS,
   storedBytes,
 } from '../../../common/events/ever-counters.events';
+import { rejectWithoutRequest } from '../../../common/logging/without-request';
 
 const typeParser = {
   itemLocation: {
@@ -607,7 +608,9 @@ export class WorkspaceFilesService {
       })
       .toBuffer();
 
-    await Promise.all([file.save(buffer), thumnbnail.save(thumbnailBuffer)]);
+    await rejectWithoutRequest(
+      Promise.all([file.save(buffer), thumnbnail.save(thumbnailBuffer)]),
+    );
 
     return (
       await file.getSignedUrl({

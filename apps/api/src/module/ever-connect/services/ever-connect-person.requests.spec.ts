@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { NotFoundException } from '@nestjs/common';
 import { ProblemError } from '@ever-co/connect-sdk';
 import { InMemoryFirebaseApp } from '../../../../test/support/in-memory-firebase';
+import type { AccountDeletionOutcome } from '../../../common/account-deletion-marks';
 import { readEverConnectConfig } from '../ever-connect.config';
 import { EVER_CONNECT_PATHS, PERSON_REQUEST_KEPT_MS } from '../ever-connect.types';
 import { EverConnectStoreService } from './ever-connect-store.service';
@@ -71,9 +72,9 @@ function setup(env: Record<string, string> = {}) {
     () => undefined,
   );
   const deleter = {
-    delete: jest.fn(async (uid: string) => {
+    delete: jest.fn(async (uid: string): Promise<AccountDeletionOutcome> => {
       await db.ref(`users/${uid}`).remove();
-      return true;
+      return 'deleted';
     }),
   };
   const service = new EverConnectPersonService(
@@ -289,7 +290,7 @@ describe('a person deletion request', () => {
 
   it('switched on, and the account deletion does not complete: pending now, run again with the heartbeat, then deleted', async () => {
     const t = setup({ EVER_CONNECT_PERSON_DELETION_ENABLED: 'true' });
-    t.deleter.delete.mockResolvedValueOnce(false);
+    t.deleter.delete.mockResolvedValueOnce('unfinished');
     await t.service.onDeletionRequested(t.request('job-d5'));
     expect(t.acks).toEqual([{ job_id: 'job-d5', ...PENDING_DELETION }]);
     expect(t.stored('job-d5').incomplete).toBe(true);
@@ -346,7 +347,7 @@ describe('a person deletion request', () => {
 
   it('a pending answer whose deletion finished while it was being sent does not hide the final one', async () => {
     const t = setup({ EVER_CONNECT_PERSON_DELETION_ENABLED: 'true' });
-    t.deleter.delete.mockResolvedValueOnce(false);
+    t.deleter.delete.mockResolvedValueOnce('unfinished');
     // While the pending answer is on its way, the heartbeat finishes the deletion (and its own
     // final answer does not get through).
     t.hooks.onAck = async (body) => {
@@ -391,7 +392,7 @@ describe('a person deletion request', () => {
 
   it('the sweep keeps a deletion still to finish, so the heartbeat can finish it later', async () => {
     const t = setup({ EVER_CONNECT_PERSON_DELETION_ENABLED: 'true' });
-    t.deleter.delete.mockResolvedValueOnce(false);
+    t.deleter.delete.mockResolvedValueOnce('unfinished');
     await t.service.onDeletionRequested(t.request('job-d8'));
     expect(t.stored('job-d8').incomplete).toBe(true);
     const done = t.stored('job-d8');

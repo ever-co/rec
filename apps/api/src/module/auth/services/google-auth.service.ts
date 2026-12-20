@@ -48,7 +48,7 @@ export class GoogleAuthService {
         this.logger.log(`Existing user found: ${userRecord.uid}`);
       } catch (error) {
         // User doesn't exist, create them
-        this.logger.log(`Creating new user from Google token: ${credentials}`);
+        this.logger.log('Creating new user from a Google sign-in');
         userRecord = await this.userService.createUser({
           email: decoded.email,
           displayName: decoded.displayName,

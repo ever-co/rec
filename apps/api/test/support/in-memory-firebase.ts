@@ -504,21 +504,19 @@ export class FakeStorageFile {
   }
 
   /**
-   * With `ifGenerationMatch`, as in Cloud Storage: an object that is not stored is a 404, and one
+   * As in Cloud Storage: an object that is not stored is a 404, and with `ifGenerationMatch` one
    * stored with another generation (written again since) a 412 that leaves it stored.
    */
   async delete(
     options: { ifGenerationMatch?: string | number } = {},
   ): Promise<void> {
-    if (options.ifGenerationMatch !== undefined) {
-      const bytes = this.bucket.objects.get(this.name);
-      if (!bytes)
-        throw Object.assign(new Error('No such object'), { code: 404 });
-      if (
-        this.bucket.generationOf(bytes) !== String(options.ifGenerationMatch)
-      ) {
-        throw Object.assign(new Error('Precondition failed'), { code: 412 });
-      }
+    const bytes = this.bucket.objects.get(this.name);
+    if (!bytes) throw Object.assign(new Error('No such object'), { code: 404 });
+    if (
+      options.ifGenerationMatch !== undefined &&
+      this.bucket.generationOf(bytes) !== String(options.ifGenerationMatch)
+    ) {
+      throw Object.assign(new Error('Precondition failed'), { code: 412 });
     }
     this.bucket.objects.delete(this.name);
   }

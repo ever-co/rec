@@ -6,6 +6,7 @@ import { FirebaseModule } from '../firebase';
 import { GauzyModule } from '../gauzy';
 import { TermsModule } from '../terms/terms.module';
 import { AuthController } from './auth.controller';
+import { AccountDeletionSweepService } from './services/account-deletion-sweep.service';
 import { AuthOrchestratorService } from './services/auth-orchestrator.service';
 import { AuthenticationService } from './services/authentication.service';
 import { EmailService } from './services/email.service';
@@ -86,6 +87,7 @@ import { TermsAccountController } from './terms-account.controller';
 
     // Dedicated services
     UserService,
+    AccountDeletionSweepService,
     AuthenticationService,
     GoogleAuthService,
     EmailService,

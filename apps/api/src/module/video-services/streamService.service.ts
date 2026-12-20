@@ -11,6 +11,7 @@ import {
   PlaybackStatusEnum as PSEnum,
   VideoServicesEnum,
 } from '../../enums/StreamingServicesEnums';
+import { withoutRequest } from '../../common/logging/without-request';
 import { ApiVideoService } from './api-video/api-video.service';
 import { MuxService } from './mux/mux.service';
 import { fixVideoAndUploadToBucket } from 'src/services/utils/uploadVideoToBucket';
@@ -60,7 +61,7 @@ export class StreamServiceService {
           : await this.apiVideoService.getAssetOwner(assetId);
     } catch (error) {
       // An asset the provider does not know, or cannot be asked about, is not proven to be theirs.
-      console.error(error);
+      console.error(withoutRequest(error));
     }
 
     if (!uid || !owner || owner !== uid) {
@@ -131,11 +132,11 @@ export class StreamServiceService {
         .then((fileRef) =>
           this.markMasterUploaded(fileRef, uid, id, uploadedAssetId),
         )
-        .catch((error) => console.error(error));
+        .catch((error) => console.error(withoutRequest(error)));
 
       return { dbData: newVideo, url: data.playbackUrl };
     } catch (error) {
-      console.log(error);
+      console.log(withoutRequest(error));
     }
   }
 
@@ -197,7 +198,7 @@ export class StreamServiceService {
           .then((fileRef) =>
             this.markMasterUploaded(fileRef, uid, videoId, uploadedAssetId),
           )
-          .catch((error) => console.error(error));
+          .catch((error) => console.error(withoutRequest(error)));
       }
 
       await this.deleteAsset(
@@ -211,7 +212,7 @@ export class StreamServiceService {
 
       return { dbData, url: data.playbackUrl };
     } catch (error) {
-      console.log(error);
+      console.log(withoutRequest(error));
     }
   }
 

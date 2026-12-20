@@ -1,4 +1,5 @@
 import * as admin from 'firebase-admin';
+import { rejectWithoutRequest } from '../../common/logging/without-request';
 
 export const uploadImageInBucket = async (
   fileData: string | Express.Multer.File,
@@ -23,7 +24,7 @@ export const uploadImageInBucket = async (
       fileBuffer = fileData.buffer;
     }
 
-    fileBuffer && (await file.save(fileBuffer));
+    fileBuffer && (await rejectWithoutRequest(file.save(fileBuffer)));
 
     return file;
   } catch (err) {

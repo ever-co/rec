@@ -1,5 +1,6 @@
 import { Readable } from 'stream';
 import { Injectable } from '@nestjs/common';
+import { withoutRequest } from '../../common/logging/without-request';
 import { ResStatusEnum } from '../../enums/ResStatusEnum';
 import { IDataResponse, ItemType } from '../../interfaces/_types';
 import jwt_decode from 'jwt-decode';
@@ -92,7 +93,7 @@ export class DriveService {
             data: userData,
           });
         } catch (e) {
-          console.log(e);
+          console.log(withoutRequest(e));
           rej({
             status: ResStatusEnum.error,
             message: 'Error while trying to sign in with Google',
@@ -147,7 +148,7 @@ export class DriveService {
         };
       }
     } catch (e) {
-      console.log(e);
+      console.log(withoutRequest(e));
       return {
         status: ResStatusEnum.error,
         message: e.message || 'Error while trying to upload file to the cloud.',
@@ -215,7 +216,7 @@ export class DriveService {
         data: null,
       };
     } catch (e) {
-      console.log(e);
+      console.log(withoutRequest(e));
       return {
         status: ResStatusEnum.error,
         message: e.message || 'Error while trying to upload file to the cloud.',
@@ -242,7 +243,7 @@ export class DriveService {
           data: { email, name, picture },
         };
       } catch (e) {
-        console.log(e);
+        console.log(withoutRequest(e));
         return {
           status: ResStatusEnum.error,
           message: 'Error while trying to get drive user',
