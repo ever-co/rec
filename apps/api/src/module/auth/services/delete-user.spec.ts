@@ -43,8 +43,10 @@ describe('deleting an account', () => {
         if (failRecordRemoval && path === 'users/uid-1') {
           ref.remove = () => Promise.reject(new Error('database/unavailable'));
         }
-        if (failLinkLookup && path === 'ever_identities_by_uid/uid-1') {
-          ref.get = () => Promise.reject(new Error('database/unavailable'));
+        if (failLinkLookup && path === 'ever_identities') {
+          ref.orderByChild = () => {
+            throw new Error('database/unavailable');
+          };
         }
         return ref;
       },
