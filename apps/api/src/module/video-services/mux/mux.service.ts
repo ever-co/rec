@@ -9,6 +9,7 @@ import {
   VideoServicesEnum,
 } from '../../../enums/StreamingServicesEnums';
 import { IStreamingDbData } from 'src/interfaces/IEditorVideo';
+import { withoutRequest } from '../../../common/logging/without-request';
 import Mux from '@mux/mux-node';
 
 // https://muxinc.github.io/mux-node-sdk/identifiers.html - Check the reference for mux-node, there is no TypeScript version of the library
@@ -57,7 +58,7 @@ export class MuxService {
 
       return { url: upload.url, id: upload.id };
     } catch (error) {
-      console.log(error);
+      console.log(withoutRequest(error));
     }
   }
 
@@ -68,7 +69,7 @@ export class MuxService {
 
       return { asset };
     } catch (error) {
-      console.log(error);
+      console.log(withoutRequest(error));
     }
   }
 
@@ -105,7 +106,7 @@ export class MuxService {
         return { data: PSEnum.PREPARING };
       }
     } catch (error) {
-      console.error(error);
+      console.error(withoutRequest(error));
       return { data: PSEnum.ERRORED };
     }
   }
@@ -147,7 +148,7 @@ export class MuxService {
 
       return { downloadStatus: PSEnum.PREPARING, downloadUrl };
     } catch (error) {
-      console.error(error);
+      console.error(withoutRequest(error));
       return { downloadStatus: PSEnum.ERRORED, downloadUrl: '' };
     }
   }
@@ -170,7 +171,7 @@ export class MuxService {
           }
         : null;
     } catch (error) {
-      console.log(error);
+      console.log(withoutRequest(error));
       return null;
     }
   }
@@ -186,7 +187,7 @@ export class MuxService {
 
       return playbackId ? createDownloadUrl(playbackId) : null;
     } catch (error) {
-      console.log(error);
+      console.log(withoutRequest(error));
       return null;
     }
   }
@@ -226,7 +227,7 @@ export class MuxService {
 
       return newAsset;
     } catch (error) {
-      console.log(error);
+      console.log(withoutRequest(error));
       return null;
     }
   }

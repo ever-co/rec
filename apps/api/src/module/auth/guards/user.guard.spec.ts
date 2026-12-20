@@ -4,6 +4,7 @@
  * still-open tab cannot write a new record under the account; the token of a live account still
  * gives its user.
  */
+import { captureLogs } from '../../../../test/support/captured-logs';
 import { InMemoryAuth } from '../../../../test/support/in-memory-firebase';
 import { UserGuard } from './user.guard';
 
@@ -72,6 +73,31 @@ describe('UserGuard', () => {
       allowed: true,
       user: null,
     });
+  });
+
+  it('does not log the refresh token when Google refuses it', async () => {
+    const logs = captureLogs();
+    const expired = { code: 'auth/id-token-expired' };
+    jest
+      .spyOn(mockAuth.current, 'verifyIdToken')
+      .mockRejectedValue(Object.assign(new Error('expired'), expired));
+    // As axios rejects: the error carries the request.
+    const refused = Object.assign(new Error('Request failed with status 400'), {
+      config: { data: JSON.stringify({ refresh_token: 'the-refresh-token' }) },
+    });
+    const http = { post: jest.fn().mockRejectedValue(refused) };
+    const request: any = {
+      headers: { idtoken: 'old', refreshtoken: 'the-refresh-token' },
+    };
+
+    await new UserGuard(http as any, { get: jest.fn() } as any).canActivate({
+      switchToHttp: () => ({ getRequest: () => request }),
+    } as any);
+
+    expect(http.post).toHaveBeenCalledTimes(1);
+    expect(request.user).toBeNull();
+    expect(logs()).toContain('Request failed with status 400');
+    expect(logs()).not.toContain('the-refresh-token');
   });
 
   it('asks for the account to be looked up', async () => {

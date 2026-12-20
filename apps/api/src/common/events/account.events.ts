@@ -9,7 +9,8 @@ export const ACCOUNT_EVENTS = Object.freeze({
   /**
    * The sign-in account is gone. Emitted with `emitAsync` and awaited during the deletion, so each
    * handler removes what its module keeps for the account before the deletion answers. A handler
-   * logs its own failures: they do not fail the deletion.
+   * that could not throws: the account stays deleted, and the event is emitted again by the sweep
+   * that finishes the deletion, so a handler must be able to run again.
    */
   deleted: 'account.deleted',
 });

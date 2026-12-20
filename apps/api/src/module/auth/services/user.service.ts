@@ -6,6 +6,11 @@ import { IUser } from '../../../interfaces/IUser';
 import { FirebaseAdminService } from '../../firebase/services/firebase-admin.service';
 import { Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import {
+  AccountDeletionMarks,
+  AccountDeletionOutcome,
+  AccountDeletionRun,
+} from '../../../common/account-deletion-marks';
 import { EVER_COUNTER_EVENTS } from '../../../common/events/ever-counters.events';
 import {
   AdministeredWorkspace,
@@ -30,10 +35,18 @@ export interface ICreateUserData {
   customClaims?: any;
 }
 
+/** The sign-in account was not deleted, and Firebase confirmed that it is still there. */
+export class SignInAccountKeptException extends BadRequestException {}
+
 @Injectable()
 export class UserService {
   private readonly logger = new Logger(UserService.name);
   private readonly rootDb = 'users';
+  private readonly deletionMarks = new AccountDeletionMarks(
+    (path) => this.firebaseAdminService.getDatabaseRef(path),
+    (error) =>
+      this.logger.warn("An account deletion's mark was not renewed", error),
+  );
 
   constructor(
     private readonly firebaseAdminService: FirebaseAdminService,
@@ -179,13 +192,36 @@ export class UserService {
   }
 
   /**
-   * Delete user
+   * Marks the account as being deleted, before the deletion checks what the account administers
+   * ({@link AccountDeletionMarks}): a workspace created meanwhile is undone.
+   */
+  markDeletion(uid: string): Promise<AccountDeletionRun> {
+    return this.deletionMarks.start(uid);
+  }
+
+  /** Whether a deletion of the account has started, whoever asked for it, and was not called off. */
+  deletionStarted(uid: string): Promise<boolean> {
+    return this.deletionMarks.started(uid);
+  }
+
+  /**
+   * Has `finish` finish the account deletions left open and removes the marks of those that are over
+   * ({@link AccountDeletionMarks.sweep}); answers how many marks it removed.
+   */
+  sweepDeletionMarks(
+    finish: (uid: string) => Promise<AccountDeletionOutcome>,
+  ): Promise<number> {
+    return this.deletionMarks.sweep(finish);
+  }
+
+  /**
+   * Deletes the sign-in account. Throws {@link SignInAccountKeptException} when it is still there,
+   * and another error when that cannot be told.
    */
   async deleteUser(uid: string): Promise<void> {
     try {
       this.logger.log(`Deleting user: ${uid}`);
       await this.firebaseAdminService.deleteUser(uid);
-      this.eventEmitter?.emit(EVER_COUNTER_EVENTS.userDeleted, {});
     } catch (error) {
       // Already gone: an earlier attempt deleted the sign-in account and then failed to remove
       // the record, so a retry must go on to remove it. Not counted a second time.
@@ -193,8 +229,32 @@ export class UserService {
         this.logger.warn(`Sign-in account already deleted: ${uid}`);
         return;
       }
-      this.logger.error(`Failed to delete user: ${uid}`, error);
-      throw new BadRequestException('Failed to delete user');
+      const exists = await this.signInExists(uid);
+      if (exists !== false) {
+        this.logger.error(`Failed to delete user: ${uid}`, error);
+        throw exists
+          ? new SignInAccountKeptException('Failed to delete user')
+          : new BadRequestException('Failed to delete user');
+      }
+      this.logger.warn(
+        `Sign-in account deleted, though the answer was an error: ${uid}`,
+        error,
+      );
+    }
+    this.eventEmitter?.emit(EVER_COUNTER_EVENTS.userDeleted, {});
+  }
+
+  /**
+   * Whether the sign-in account is still there. Asked after deleting it failed (the deletion can
+   * reach Firebase and only its answer get lost), and before a deletion left open is finished.
+   * `undefined` when that cannot be told.
+   */
+  async signInExists(uid: string): Promise<boolean | undefined> {
+    try {
+      await this.firebaseAdminService.getUser(uid);
+      return true;
+    } catch (error) {
+      return error?.code === 'auth/user-not-found' ? false : undefined;
     }
   }
 

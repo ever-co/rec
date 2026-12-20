@@ -209,18 +209,26 @@ export class EverIdLinkService {
 
   /**
    * Removes every link of an account that is being deleted, then its index
-   * `ever_identities_by_uid/{uid}`. A link that names another account by now is left alone.
+   * `ever_identities_by_uid/{uid}`. The links are looked up by the account they name, not through
+   * that index: {@link link} and {@link unlink} can stop between their two writes and leave a link
+   * the index does not list. A link that names another account by now is left alone.
    *
-   * @returns how many links the index listed
+   * @returns how many links named the account
    */
   async forgetAllForUser(uid: string): Promise<number> {
-    const index = this.firebaseAdminService.getDatabaseRef(
-      `${EVER_ID_LINK_ROOTS.byUid}/${uid}`,
-    );
-    const snapshot = await index.get();
-    const keys = snapshot.exists() ? Object.keys(snapshot.val() ?? {}) : [];
+    // `once`, not `get`: while the database does not have the index on `uid` of
+    // `database.rules.json` yet, `get` rejects and no deletion would finish, and `once` reads all
+    // links instead.
+    const snapshot = await this.firebaseAdminService
+      .getDatabaseRef(EVER_ID_LINK_ROOTS.links)
+      .orderByChild('uid')
+      .equalTo(uid)
+      .once('value');
+    const keys = Object.keys(snapshot.val() ?? {});
     await Promise.all(keys.map((key) => this.removeIfOwnedBy(key, uid)));
-    await index.remove();
+    await this.firebaseAdminService
+      .getDatabaseRef(`${EVER_ID_LINK_ROOTS.byUid}/${uid}`)
+      .remove();
     return keys.length;
   }
 

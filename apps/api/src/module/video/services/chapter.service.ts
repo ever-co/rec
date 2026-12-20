@@ -9,6 +9,7 @@ import {
 } from 'src/services/utils/helpers';
 import { IChapter } from 'src/interfaces/IChapter';
 import { keepOwnThumbnails } from '../utilities/chapterThumbnail';
+import { rejectWithoutRequest } from '../../../common/logging/without-request';
 
 @Injectable()
 export class VideoChapterService {
@@ -87,7 +88,7 @@ export class VideoChapterService {
               // Tried with some preuploaded placeholder, didn't seem to work when accessing singedURL after :(
               // Let the client handle it with refName === '' if needed.
               const isJpg = fileExtension === '.jpg';
-              if (isJpg) await fileRef.save(file.buffer);
+              if (isJpg) await rejectWithoutRequest(fileRef.save(file.buffer));
 
               const [thumbnailURL] = await fileRef.getSignedUrl(this.config);
               return { refName: isJpg ? refName : '', thumbnailURL };

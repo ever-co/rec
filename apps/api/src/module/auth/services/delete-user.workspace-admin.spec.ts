@@ -40,7 +40,7 @@ describe('deleting an account that administers a workspace', () => {
       {} as any,
       {} as any,
       new UserProfileService(firebaseAdmin(), events),
-      { removeShared } as any,
+      { deleteShared: removeShared } as any,
       events,
       {} as any,
       {} as any,
