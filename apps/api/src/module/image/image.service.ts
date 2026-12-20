@@ -796,17 +796,22 @@ export class ImageService {
       this.eventEmitter,
       storageScreenRef,
     );
+    // The statistics count the bytes of this file only, so they are told as soon as it is gone, also
+    // when something else below cannot be deleted.
+    const deleteScreenshotFile = async () => {
+      await storageScreenRef.delete();
+      this.eventEmitter.emit(EVER_COUNTER_EVENTS.mediaDeleted, {
+        kind: 'screenshot',
+        bytes: everStatsBytes,
+      });
+    };
     await Promise.all([
       this.deleteSharedImageByImageId(uid, imageId),
       screenRef.remove(),
-      storageScreenRef.delete(),
+      deleteScreenshotFile(),
       storageOriginalScreenRef.delete(),
       storageThumbnailScreenRef.delete(),
     ]);
-    this.eventEmitter.emit(EVER_COUNTER_EVENTS.mediaDeleted, {
-      kind: 'screenshot',
-      bytes: everStatsBytes,
-    });
 
     this.eventEmitter.emit('analytics.track', 'Image Trashed', {
       userId: uid,
