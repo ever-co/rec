@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { App, LogLevel } from '@slack/bolt';
 import { ResStatusEnum } from 'src/enums/ResStatusEnum';
+import { withoutRequest } from '../../common/logging/without-request';
 import { OAuthStateService } from '../shared/oauth-state.service';
 
 @Injectable()
@@ -28,7 +29,9 @@ export class SlackBoltService {
 
     if (this.clientId && this.clientSecrete) {
       this.boltApp = new App({
-        logLevel: LogLevel.DEBUG,
+        // Not DEBUG: that logs each request and answer of the Slack client, and with them the app's
+        // client secret, the sign-in code and the tokens a user grants.
+        logLevel: LogLevel.INFO,
         signingSecret: this.signingSecrete,
         clientId: this.clientId,
         clientSecret: this.clientSecrete,
@@ -113,7 +116,7 @@ export class SlackBoltService {
         data: result,
       };
     } catch (error) {
-      console.log(error);
+      console.log(withoutRequest(error));
       return {
         status: ResStatusEnum.error,
         message: 'You do not have permission to send messages in this channel.',
@@ -155,7 +158,8 @@ export class SlackBoltService {
       });
       return { data: result };
     } catch (error) {
-      return error;
+      // The caller answers the request with it.
+      return withoutRequest(error);
     }
   }
 }

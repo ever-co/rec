@@ -496,7 +496,7 @@ With the Ever Platform connection (`EVER_CONNECT_ENABLED=true`, see [docs/ever-p
 
 The only new outbound target is the configured issuer (discovery document, key set and token endpoint), and only while the provider is enabled. When the Gauzy integration (`GAUZY_API_URL`) is configured, an Ever ID sign-in also presents the verified ID token to that Gauzy API to open the mirrored session, as the other sign-in methods do; a failure there never blocks the sign-in.
 
-Links are stored in the Realtime Database under `ever_identities` (keyed by a SHA-256 of issuer and subject) with an index under `ever_identities_by_uid`. Short-lived records (`ever_id_pending`, `ever_id_pending_signup`, `ever_id_pending_connect`, `ever_id_handoff`, `ever_id_sessions`, `ever_id_logout_jti`) are encrypted with a key derived from `REC_JWT_SECRET` and expire on their own. `database.rules.json` closes all of these paths to clients.
+Links are stored in the Realtime Database under `ever_identities` (keyed by a SHA-256 of issuer and subject) with an index under `ever_identities_by_uid`. Short-lived records (`ever_id_pending`, `ever_id_pending_signup`, `ever_id_pending_connect`, `ever_id_handoff`, `ever_id_sessions`, `ever_id_logout_jti`) are encrypted with a key derived from `REC_JWT_SECRET` and expire on their own. `database.rules.json` closes all of these paths to clients. Deploy it again when it changes: without its index on `uid` under `ever_identities`, deleting an account still works, but reads every link.
 
 ## Production Build
 

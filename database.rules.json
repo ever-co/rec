@@ -61,6 +61,7 @@
       ".write": false
     },
     "ever_identities": {
+      ".indexOn": ["uid"],
       ".read": false,
       ".write": false
     },
