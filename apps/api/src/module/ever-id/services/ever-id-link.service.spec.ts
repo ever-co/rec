@@ -191,4 +191,51 @@ describe('EverIdLinkService', () => {
     });
     expect(db.dump('ever_identities_by_uid/gone')).toBeNull();
   });
+
+  it('forgets a link whose index entry could not be written', async () => {
+    const reference = db.ref.bind(db);
+    jest.spyOn(db, 'ref').mockImplementation((path?: string) => {
+      const ref = reference(path);
+      if (path?.startsWith('ever_identities_by_uid/')) {
+        ref.set = () => Promise.reject(new Error('database/unavailable'));
+      }
+      return ref;
+    });
+    await expect(
+      links.link({
+        issuer: 'i',
+        subject: 's',
+        uid: 'gone',
+        emailAtLink: 'a@example.test',
+        linkMethod: 'explicit',
+      }),
+    ).rejects.toThrow('database/unavailable');
+    jest.restoreAllMocks();
+    expect(db.dump(`ever_identities/${links.key('i', 's')}`)).toMatchObject({
+      emailAtLink: 'a@example.test',
+    });
+
+    await expect(links.forgetAllForUser('gone')).resolves.toBe(1);
+
+    expect(db.dump('ever_identities')).toBeNull();
+  });
+
+  it('forgets a link that was left when unlinking stopped after its index entry', async () => {
+    const base = {
+      issuer: 'i',
+      emailAtLink: 'a@example.test',
+      linkMethod: 'explicit' as const,
+      uid: 'gone',
+    };
+    await links.link({ ...base, subject: 'left' });
+    await links.link({ ...base, subject: 'listed' });
+    await db
+      .ref(`ever_identities_by_uid/gone/${links.key('i', 'left')}`)
+      .remove();
+
+    await expect(links.forgetAllForUser('gone')).resolves.toBe(2);
+
+    expect(db.dump('ever_identities')).toBeNull();
+    expect(db.dump('ever_identities_by_uid')).toBeNull();
+  });
 });
