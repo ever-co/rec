@@ -5,6 +5,7 @@ describe('the accounts that a deletion left half deleted', () => {
   let firebase: InMemoryFirebaseApp;
   let fetched: jest.SpyInstance;
   let status: number;
+  const environment = process.env;
 
   const find = () =>
     findHalfDeletedAccounts(
@@ -29,6 +30,8 @@ describe('the accounts that a deletion left half deleted', () => {
   beforeEach(async () => {
     firebase = new InMemoryFirebaseApp();
     status = 200;
+    process.env = { ...environment };
+    delete process.env.FIREBASE_DATABASE_EMULATOR_HOST;
     // The REST API of the database: only the keys, as `shallow` asks for.
     fetched = jest.spyOn(global, 'fetch').mockImplementation(async (url) => {
       const { pathname } = new URL(String(url));
@@ -45,7 +48,10 @@ describe('the accounts that a deletion left half deleted', () => {
     firebase.bucket.objects.set('users/there/videos/v.webm', Buffer.alloc(5));
   });
 
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => {
+    process.env = environment;
+    jest.restoreAllMocks();
+  });
 
   it('finds nothing where every account can sign in', async () => {
     await expect(find()).resolves.toEqual({
@@ -134,16 +140,9 @@ describe('the accounts that a deletion left half deleted', () => {
   });
 
   it('asks the emulator when one is set, as the Admin SDK does', async () => {
-    const real = process.env;
-    process.env = {
-      ...real,
-      FIREBASE_DATABASE_EMULATOR_HOST: '127.0.0.1:9000',
-    };
-    try {
-      await find();
-    } finally {
-      process.env = real;
-    }
+    process.env.FIREBASE_DATABASE_EMULATOR_HOST = '127.0.0.1:9000';
+
+    await find();
 
     expect(String(fetched.mock.calls[0][0])).toBe(
       'http://127.0.0.1:9000/users.json?ns=rec&shallow=true',
