@@ -71,8 +71,8 @@ describe('OAuthStateService', () => {
   });
 
   it('gives null for an expired nonce', async () => {
-    const now = Date.now();
     const nonce = await service.issue('uid-a', 'dropbox', binding);
+    const now = Date.now();
     jest.spyOn(Date, 'now').mockReturnValue(now + OAUTH_STATE_TTL_MS + 1);
 
     await expect(
