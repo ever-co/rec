@@ -14,10 +14,12 @@ export function captureLogs(): () => string {
     });
   }
   for (const stream of [process.stdout, process.stderr]) {
-    jest.spyOn(stream, 'write').mockImplementation((chunk: unknown) => {
-      text += String(chunk);
-      return true;
-    });
+    jest
+      .spyOn(stream, 'write')
+      .mockImplementation((chunk: string | Uint8Array) => {
+        text += Buffer.from(chunk as string).toString();
+        return true;
+      });
   }
   return () => text;
 }

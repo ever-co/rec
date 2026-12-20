@@ -75,7 +75,7 @@ export class UserGuard implements CanActivate {
         }
       }
 
-      console.log(e);
+      console.log(withoutRequest(e));
       request.user = null;
       return true;
     }

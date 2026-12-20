@@ -243,7 +243,7 @@ export class DriveService {
           data: { email, name, picture },
         };
       } catch (e) {
-        console.log(e);
+        console.log(withoutRequest(e));
         return {
           status: ResStatusEnum.error,
           message: 'Error while trying to get drive user',

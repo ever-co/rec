@@ -132,11 +132,11 @@ export class StreamServiceService {
         .then((fileRef) =>
           this.markMasterUploaded(fileRef, uid, id, uploadedAssetId),
         )
-        .catch((error) => console.error(error));
+        .catch((error) => console.error(withoutRequest(error)));
 
       return { dbData: newVideo, url: data.playbackUrl };
     } catch (error) {
-      console.log(error);
+      console.log(withoutRequest(error));
     }
   }
 
@@ -198,7 +198,7 @@ export class StreamServiceService {
           .then((fileRef) =>
             this.markMasterUploaded(fileRef, uid, videoId, uploadedAssetId),
           )
-          .catch((error) => console.error(error));
+          .catch((error) => console.error(withoutRequest(error)));
       }
 
       await this.deleteAsset(
