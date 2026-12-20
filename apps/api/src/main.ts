@@ -7,11 +7,13 @@ import fs from 'fs';
 import { join } from 'path';
 import './config/instrument';
 import { AppModule } from './app.module';
+import { AppLogger } from './common/logging/app-logger';
 import { TMP_PATH, TMP_PATH_FIXED } from './enums/tmpPathsEnums';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bodyParser: true,
+    logger: new AppLogger(),
   });
   const configService: ConfigService = app.get(ConfigService);
   const isDocker = configService.get<boolean>('IS_DOCKER');
