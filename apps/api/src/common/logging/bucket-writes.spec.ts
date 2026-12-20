@@ -28,6 +28,14 @@ import {
   LocalServer,
 } from '../../../test/support/local-server';
 
+// Its native part is not installed in CI. The thumbnails keep the bytes of the image.
+jest.mock('sharp', () => ({
+  __esModule: true,
+  default: (image: Buffer) => ({
+    resize: () => ({ toBuffer: async () => image }),
+  }),
+}));
+
 const TOKEN = 'storage-access-token';
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
