@@ -17,6 +17,7 @@ import { IDbFolder } from '../../../interfaces/IEditorImage';
 import { Database } from 'firebase-admin/lib/database';
 import sharp from 'sharp';
 import { IUser, IUserShort } from 'src/interfaces/IUser';
+import { rejectWithoutRequest } from '../../../common/logging/without-request';
 
 const indexesOf = (propertyValue, propertyName, arr) => {
   const reduced = arr.reduce(function (acc, val, ind, arr) {
@@ -267,10 +268,9 @@ export class WorkspaceUtilitiesService {
       .toBuffer();
 
     if (fileBuffer && thumbnail) {
-      await Promise.all([
-        file.save(fileBuffer),
-        thumbnail.save(thumbnailBuffer),
-      ]);
+      await rejectWithoutRequest(
+        Promise.all([file.save(fileBuffer), thumbnail.save(thumbnailBuffer)]),
+      );
     }
 
     return { file, thumbnail };

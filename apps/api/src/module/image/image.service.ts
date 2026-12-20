@@ -39,6 +39,7 @@ import {
   EVER_COUNTER_EVENTS,
   storedBytes,
 } from '../../common/events/ever-counters.events';
+import { rejectWithoutRequest } from '../../common/logging/without-request';
 @Injectable()
 export class ImageService {
   private readonly config;
@@ -269,7 +270,7 @@ export class ImageService {
       fileBuffer = fileData.buffer;
     }
 
-    await file.save(fileBuffer);
+    await rejectWithoutRequest(file.save(fileBuffer));
 
     return file;
   }
@@ -310,7 +311,9 @@ export class ImageService {
       })
       .toBuffer();
 
-    await Promise.all([file.save(fileBuffer), thumbnail.save(thumbnailBuffer)]);
+    await rejectWithoutRequest(
+      Promise.all([file.save(fileBuffer), thumbnail.save(thumbnailBuffer)]),
+    );
 
     return file;
   }
@@ -721,7 +724,9 @@ export class ImageService {
       })
       .toBuffer();
 
-    await Promise.all([file.save(buffer), thumbnail.save(thumbnailBuffer)]);
+    await rejectWithoutRequest(
+      Promise.all([file.save(buffer), thumbnail.save(thumbnailBuffer)]),
+    );
 
     // if we use this.config, it sends the same config as previous file to firebase storage.
     // this in return returns the same URL, so front end thinks we have the same file and dont downloads the new.

@@ -7,6 +7,7 @@ import {
   IMediaUploadOptions,
   MediaUploadStrategy,
 } from '../interfaces/media-upload.interface';
+import { rejectWithoutRequest } from '../../../common/logging/without-request';
 
 @Injectable()
 export class FirebaseStorageStrategy extends MediaUploadStrategy {
@@ -21,7 +22,7 @@ export class FirebaseStorageStrategy extends MediaUploadStrategy {
     const filePath = this.buildStoragePath(options);
 
     const file = bucket.file(filePath);
-    await file.save(options.buffer);
+    await rejectWithoutRequest(file.save(options.buffer));
 
     const [metadata] = await file.getMetadata();
     const url = await this.generateSignedUrl(filePath);

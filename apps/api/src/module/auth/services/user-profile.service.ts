@@ -8,6 +8,7 @@ import {
   EverMediaEvent,
   listedMedia,
 } from '../../../common/events/ever-counters.events';
+import { rejectWithoutRequest } from '../../../common/logging/without-request';
 
 /** How many files of an account are deleted at the same time. */
 const PARALLEL_DELETIONS = 10;
@@ -253,7 +254,7 @@ export class UserProfileService {
       const bucket = this.firebaseAdminService.getStorageBucket();
       const avaRef = bucket.file(`users/${uid}/tools/avatar`);
 
-      await avaRef.save(avatar.buffer);
+      await rejectWithoutRequest(avaRef.save(avatar.buffer));
 
       const photoURL = (
         await avaRef.getSignedUrl({

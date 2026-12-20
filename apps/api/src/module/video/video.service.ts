@@ -45,6 +45,7 @@ import {
   EVER_COUNTER_EVENTS,
   storedBytes,
 } from '../../common/events/ever-counters.events';
+import { rejectWithoutRequest } from '../../common/logging/without-request';
 
 // One file name inside the owner's folder: the stored-file-name rule of the email service, with
 // no folder part at all.
@@ -754,7 +755,9 @@ export class VideoService {
 
     // The route writes the video to the API disk: it is streamed to the bucket from there, never
     // read into memory.
-    await bucket.upload(blob.path, { destination: fileRef });
+    await rejectWithoutRequest(
+      bucket.upload(blob.path, { destination: fileRef }),
+    );
 
     // create a new signed url so that the browser doesn't cache the video url with previous data ranges
     const newConfig = this.config;
@@ -1127,7 +1130,9 @@ export class VideoService {
       .storage()
       .bucket()
       .file(`users/${uid}/videoPosters/${name}`);
-    await file.save(poster.buffer, { contentType: poster.mimetype });
+    await rejectWithoutRequest(
+      file.save(poster.buffer, { contentType: poster.mimetype }),
+    );
 
     await admin
       .database()
