@@ -108,7 +108,7 @@ export const documentLanguageScript = String.raw`(function () {
 })();`;
 
 // useLayoutEffect warns during server rendering; there is no document to change there anyway.
-const useIsomorphicLayoutEffect =
+export const useIsomorphicLayoutEffect =
   typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 /**
