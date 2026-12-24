@@ -18,10 +18,29 @@ import ruTranslation from './locales/ru.json';
 import zhTranslation from './locales/zh.json';
 import { languageDetection } from './constants';
 
+let hydrated = false;
+
+/**
+ * The server has no reader's language, so its HTML is English. The browser starts in English too:
+ * in any other language hydration finds different text and React drops the server's HTML. Until
+ * `showReaderLanguage()` runs, the saved choice is neither read nor overwritten.
+ */
+class ReaderLanguageDetector extends LanguageDetector {
+  detect(...args: Parameters<LanguageDetector['detect']>) {
+    return hydrated ? super.detect(...args) : 'en';
+  }
+
+  cacheUserLanguage(
+    ...args: Parameters<LanguageDetector['cacheUserLanguage']>
+  ) {
+    if (hydrated) super.cacheUserLanguage(...args);
+  }
+}
+
 // Initialize i18next
 i18n
   // Detect user language
-  .use(LanguageDetector)
+  .use(ReaderLanguageDetector)
   // Pass the i18n instance to react-i18next
   .use(initReactI18next)
   // Initialize i18next
@@ -74,5 +93,11 @@ i18n
       escapeValue: false, // React already safes from XSS
     },
   });
+
+/** Switches to the reader's language, once the page is hydrated. */
+export function showReaderLanguage() {
+  hydrated = true;
+  return i18n.changeLanguage();
+}
 
 export default i18n;
