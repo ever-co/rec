@@ -108,6 +108,8 @@
     "GET /api/v1/workspace/invite/:workspaceInviteId",
     "GET /api/v1/workspace/share/:workspaceId/:itemId",
     "GET /api/v1/workspace/single/:workspaceId",
+    "PATCH /api/v1/image/folder/:folderId/items",
+    "PATCH /api/v1/video/folder/:folderId/items",
     "POST /api/v1/atlassian/jira/create/issue",
     "POST /api/v1/atlassian/trello/complete-oauth",
     "POST /api/v1/atlassian/trello/create/issue",

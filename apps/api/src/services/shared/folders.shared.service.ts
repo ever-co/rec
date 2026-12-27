@@ -159,30 +159,34 @@ export class FoldersSharedService {
           });
         }
 
-        const foldersObj = folders
-          .map((x) => {
-            if (Array.isArray(x.children)) {
-              // An earlier delete could store folder objects here: keep ids only, so the deleted
-              // folder is found and the other children stay readable.
-              x.children = (x.children as unknown[])
-                .map((y) =>
-                  typeof y === 'string' ? y : (y as { id?: string } | null)?.id,
-                )
-                .filter(
-                  (y): y is string =>
-                    typeof y === 'string' && y !== rawFolderData.id,
-                );
-            }
-
-            return x;
-          })
-          .filter((x) => !idsToDelete.some((y) => y === x.id))
-          .reduce((acc, val) => {
-            const id = val.id;
-            acc[id] = val;
-
-            return acc;
-          }, {});
+        // Write only the paths that change. Rewriting the whole collection
+        // would undo item count changes committed on other folders meanwhile.
+        const folderUpdates: Record<string, null | string[]> = {};
+        idsToDelete.forEach((id) => {
+          folderUpdates[id] = null;
+        });
+        folders.forEach((x) => {
+          if (idsToDelete.includes(x.id) || !Array.isArray(x.children)) {
+            return;
+          }
+          // An earlier delete could store folder objects here: keep ids only, so the deleted
+          // folder is found and the other children stay readable.
+          const stored = x.children as unknown[];
+          const children = stored
+            .map((y) =>
+              typeof y === 'string' ? y : (y as { id?: string } | null)?.id,
+            )
+            .filter(
+              (y): y is string =>
+                typeof y === 'string' && y !== rawFolderData.id,
+            );
+          if (
+            children.length !== stored.length ||
+            children.some((y, i) => y !== stored[i])
+          ) {
+            folderUpdates[`${x.id}/children`] = children;
+          }
+        });
 
         await this.addRemoveFavoriteService(
           uid,
@@ -196,7 +200,7 @@ export class FoldersSharedService {
         if (Object.keys(fileUpdates).length > 0) {
           await filesRef.update(fileUpdates);
         }
-        await foldersRef.set(foldersObj);
+        await foldersRef.update(folderUpdates);
       }
     } catch (e) {
       console.log(e);
@@ -353,6 +357,79 @@ export class FoldersSharedService {
           ? e
           : 'Error while trying to operate favorite folder.',
       );
+    }
+  }
+
+  /**
+   * Runs a transaction, again when another write of this server cancels it. A rename or a new color
+   * of the folder does: Firebase then drops the waiting transaction with the error 'set', without
+   * applying it. Any other error is passed on, as the change may have been applied.
+   */
+  private async transactionAfterOtherWrites<T>(
+    ref: admin.database.Reference,
+    update: (current: T | null) => T | null,
+  ) {
+    const maxAttempts = 5;
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return await ref.transaction(update);
+      } catch (e) {
+        const isCancelled = e instanceof Error && e.message === 'set';
+        if (!isCancelled || attempt === maxAttempts) throw e;
+      }
+    }
+  }
+
+  /**
+   * Adds `change` to a folder's item count in a transaction, so concurrent
+   * changes can't overwrite each other and the folder's other fields are
+   * never rewritten from a stale copy.
+   */
+  async changeFolderItems(
+    uid: string,
+    folderId: string,
+    change: number,
+    itemType: ItemType,
+  ): Promise<IDataResponse<{ id: string; items: number } | null>> {
+    if (!Number.isInteger(change)) {
+      return sendError('Change must be an integer.');
+    }
+
+    try {
+      const foldersString = itemType === 'image' ? 'folders' : 'videoFolders';
+      const folderRef = admin
+        .database()
+        .ref(`users/${uid}/${foldersString}/${folderId}`);
+      const updated = new Date().toISOString();
+
+      // Returning the null value unchanged lets Firebase retry with the
+      // server copy, instead of aborting before it has been loaded.
+      const addChange = (folder: IDbFolder | null) => {
+        if (folder) {
+          // Number() guards against a count stored as a string by older writes
+          folder.items = Math.max(0, (Number(folder.items) || 0) + change);
+          folder.updated = updated;
+        }
+        return folder;
+      };
+      const { committed, snapshot } = await this.transactionAfterOtherWrites(
+        folderRef,
+        addChange,
+      );
+
+      if (!snapshot.exists()) {
+        return sendError('Folder not found.');
+      }
+
+      // Firebase gives up after repeated conflicts; don't report that as success
+      if (!committed) {
+        return sendError('Folder is busy, please try again.');
+      }
+
+      return sendResponse({ id: folderId, items: snapshot.val().items });
+    } catch (e) {
+      console.log(e);
+      return sendError('Error while trying to update folder items.');
     }
   }
 
