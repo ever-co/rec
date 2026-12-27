@@ -19,13 +19,15 @@ import { TooltipProvider } from 'components/ui/tooltip';
 import { ShellProvider } from 'components/shell/ShellContext';
 import DirectionProvider from 'components/shell/DirectionProvider';
 import TermsGate from 'components/shared/TermsGate';
-import '../i18n/config';
+import { useReaderLanguage } from '../i18n/useReaderLanguage';
 
 export type NextApplicationPage<P = any, IP = P> = NextPage<P, IP> & {
   requireAuth?: boolean;
 };
 
 function CustomApp({ Component, pageProps }: AppProps) {
+  useReaderLanguage();
+
   return (
     <Provider store={store}>
       <ThemeProvider>
