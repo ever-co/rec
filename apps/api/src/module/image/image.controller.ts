@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   Param,
+  Patch,
   Post,
   Put,
   Query,
@@ -479,6 +480,8 @@ export class ImageController {
   @UseGuards(AuthGuard)
   @Put('folder')
   async updateFolderData(@Req() req, @Body() body) {
+    // The portal changes counts through PATCH folder/:folderId/items. `items` is still taken here
+    // for the browser extension, which sends the new count with this route.
     const { folderId, name, parentId, items, color } = body;
     return await this.imageService.updateFolderData(
       req.user?.id,
@@ -498,6 +501,21 @@ export class ImageController {
       folderId,
       'image',
       true,
+    );
+  }
+
+  @UseGuards(AuthGuard)
+  @Patch('folder/:folderId/items')
+  async changeFolderItems(
+    @Req() req,
+    @Param('folderId', ValidateId) folderId: string,
+    @Body() body: { change: number },
+  ) {
+    return await this.foldersSharedService.changeFolderItems(
+      req.user?.id,
+      folderId,
+      body?.change,
+      'image',
     );
   }
 

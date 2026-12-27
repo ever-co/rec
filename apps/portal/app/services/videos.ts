@@ -369,7 +369,6 @@ const updateVideoFolderData = async (
     folderData.id,
     folderData.name,
     folderData.parentId,
-    folderData.items,
     folderData.color,
   );
   const data = iDataResponseParser<typeof response.data>(

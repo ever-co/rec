@@ -107,6 +107,7 @@ describe('ImageController path ids', () => {
     ['post', '/image/own%2Fer/comment'],
     ['post', '/image/a%2Fb/like'],
     ['post', '/image/folders/a%2Fb/favorite'],
+    ['patch', '/image/folder/a%2Fb/items'],
   ])('%s %s is refused with 400', async (method, url) => {
     await (request(app.getHttpServer()) as any)
       [method](url)

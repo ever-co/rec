@@ -159,6 +159,21 @@ describe('ImageService.updateFolderData', () => {
     expect(folderWrites()[0][1]).toBe('users/uid-owner/folders/other');
   });
 
+  it('keeps the stored item count when the body names none, as the portal sends it', async () => {
+    const res = await service.updateFolderData(
+      'uid-owner',
+      'bottom',
+      'Renamed',
+      'middle',
+      undefined,
+      '#fff',
+    );
+
+    expect(res.data.folder).toMatchObject({ name: 'Renamed', items: 3 });
+    expect(folderWrites()).toHaveLength(1);
+    expect(folderWrites()[0][2]).not.toHaveProperty('items');
+  });
+
   it('updates a folder when the body names no parent', async () => {
     const res = await update('bottom', undefined);
 

@@ -53,14 +53,16 @@ export function createFakeRealtimeDb(): FakeRealtimeDb {
     }
   };
 
+  const snapshotOf = (path: string) => {
+    const value = read(path);
+    return {
+      val: () => (value === null ? null : JSON.parse(JSON.stringify(value))),
+      exists: () => value !== null,
+    };
+  };
+
   const makeRef = (path: string): any => ({
-    get: async () => {
-      const value = read(path);
-      return {
-        val: () => (value === null ? null : JSON.parse(JSON.stringify(value))),
-        exists: () => value !== null,
-      };
-    },
+    get: async () => snapshotOf(path),
     set: async (value: any) => write(path, value),
     remove: async () => write(path, null),
     update: async (values: Record<string, any>) => {
@@ -81,13 +83,13 @@ export function createFakeRealtimeDb(): FakeRealtimeDb {
         current === null ? null : JSON.parse(JSON.stringify(current)),
       );
       if (next === undefined) {
-        return { committed: false };
+        return { committed: false, snapshot: snapshotOf(path) };
       }
       // Removing what is not there changes nothing.
       if (!(next === null && current === null)) {
         write(path, next);
       }
-      return { committed: true };
+      return { committed: true, snapshot: snapshotOf(path) };
     },
   });
 

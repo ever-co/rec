@@ -518,7 +518,6 @@ const updateFolderData = async (
     folderData.id,
     folderData.name,
     folderData.parentId,
-    folderData.items,
     folderData.color,
   );
 

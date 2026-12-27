@@ -155,7 +155,6 @@ const updateFolderDataAPI = async (
   folderId: string,
   name: string,
   parentId: string | false,
-  items: number,
   color: string,
 ): Promise<
   IDataResponse<{ folder: IDbFolderData; favFolders: IFavoriteFolders } | null>
@@ -164,7 +163,6 @@ const updateFolderDataAPI = async (
     folderId,
     name,
     parentId,
-    items,
     color,
   });
 };
@@ -208,7 +206,15 @@ const getImageFavFoldersAPI = async (): Promise<
   return api.get(`api/v1/image/folders/favorite`);
 };
 
+const changeFolderItemsAPI = (
+  folderId: string,
+  change: number,
+): Promise<IDataResponse<{ id: string; items: number } | null>> => {
+  return api.patch(`/api/v1/image/folder/${folderId}/items`, { change });
+};
+
 export {
+  changeFolderItemsAPI,
   uploadImageAPI,
   uploadFileImageAPI,
   getFilesImageAPI,
