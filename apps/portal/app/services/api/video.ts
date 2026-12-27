@@ -143,7 +143,6 @@ const updateVideoFolderDataAPI = async (
   folderId: string,
   name: string,
   parentId: string | false,
-  items: number,
   color: string,
 ): Promise<
   IDataResponse<{ folder: IDbFolderData; favFolders: IFavoriteFolders } | null>
@@ -152,7 +151,6 @@ const updateVideoFolderDataAPI = async (
     folderId,
     name,
     parentId,
-    items,
     color,
   });
 };
@@ -205,7 +203,15 @@ const getVideoFavFoldersAPI = async (): Promise<
   return api.get(`api/v1/video/folders/favorite`);
 };
 
+const changeVideoFolderItemsAPI = (
+  folderId: string,
+  change: number,
+): Promise<IDataResponse<{ id: string; items: number } | null>> => {
+  return api.patch(`/api/v1/video/folder/${folderId}/items`, { change });
+};
+
 export {
+  changeVideoFolderItemsAPI,
   uploadVideoAPI,
   uploadVideoFileAPI,
   getVideoFilesAPI,

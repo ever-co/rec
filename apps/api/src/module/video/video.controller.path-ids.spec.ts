@@ -299,6 +299,7 @@ describe('VideoController path ids', () => {
       ['post', '/video/own%2Fer/comment'],
       ['post', '/video/a%2Fb/like'],
       ['post', '/video/folders/a%2Fb/favorite'],
+      ['patch', '/video/folder/a%2Fb/items'],
     ])('%s %s is refused with 400', async (method, url) => {
       await (request(app.getHttpServer()) as any)
         [method](url)

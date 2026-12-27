@@ -149,6 +149,18 @@ describe.each<[ItemType, string, string]>([
       );
     });
 
+    it('writes only the deleted folders and the children of their parent, not the whole folder list', async () => {
+      await service.deleteImageVideoFolders(uid, 'A1', itemType, true);
+
+      const folderWrites = mockDb.writes
+        .filter((path) => path.startsWith(`users/${uid}/${foldersKey}`))
+        .sort();
+      expect(folderWrites).toEqual([
+        `users/${uid}/${foldersKey}/A/children`,
+        `users/${uid}/${foldersKey}/A1`,
+      ]);
+    });
+
     it('deleting only the subfolder moves only its items to the Trash', async () => {
       await service.deleteImageVideoFolders(uid, 'A1', itemType, true);
 
