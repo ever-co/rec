@@ -68,3 +68,68 @@ describe('a failed Google Drive call', () => {
     expect(logs()).not.toContain(TOKEN);
   });
 });
+
+describe('DriveService.deleteFile', () => {
+  let drives: DriveService;
+  let deleteMock: jest.Mock;
+
+  beforeEach(async () => {
+    mockDb.current = new InMemoryDatabase();
+    await mockDb.current.ref('users/uid-1').set({
+      googleAPISCredentials: { email: 'p@example.test' },
+    });
+    deleteMock = jest.fn().mockResolvedValue({});
+    drives = new DriveService(new EventEmitter2());
+    jest
+      .spyOn(drives, 'getDrive')
+      .mockResolvedValue({ files: { delete: deleteMock } } as any);
+  });
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it('removes the matching user entry by index when drivesData has multiple entries', async () => {
+    const otherEntry = { email: 'other@example.test', driveId: 'file-0' };
+    const currentEntry = { email: 'p@example.test', driveId: 'file-1' };
+    await mockDb.current.ref('users/uid-1/screenshots/img1').set({
+      drivesData: [otherEntry, currentEntry],
+    });
+
+    const answer = await drives.deleteFile('uid-1', 'img1', 'image');
+
+    expect(deleteMock).toHaveBeenCalledWith({ fileId: 'file-1' });
+    expect(answer).toMatchObject({
+      status: 'success',
+      data: [otherEntry],
+    });
+    const saved = (
+      await mockDb.current.ref('users/uid-1/screenshots/img1').get()
+    ).val();
+    expect(saved.drivesData).toEqual([otherEntry]);
+  });
+
+  it('removes the only entry when drivesData has a single matching entry', async () => {
+    const currentEntry = { email: 'p@example.test', driveId: 'file-0' };
+    await mockDb.current.ref('users/uid-1/screenshots/img1').set({
+      drivesData: [currentEntry],
+    });
+
+    const answer = await drives.deleteFile('uid-1', 'img1', 'image');
+
+    expect(deleteMock).toHaveBeenCalledWith({ fileId: 'file-0' });
+    expect(answer).toMatchObject({
+      status: 'success',
+      data: [],
+    });
+  });
+
+  it('returns an error without calling Drive when drivesData is empty', async () => {
+    await mockDb.current.ref('users/uid-1/screenshots/img1').set({
+      drivesData: [],
+    });
+
+    const answer = await drives.deleteFile('uid-1', 'img1', 'image');
+
+    expect(deleteMock).not.toHaveBeenCalled();
+    expect(answer).toMatchObject({ status: 'error' });
+  });
+});

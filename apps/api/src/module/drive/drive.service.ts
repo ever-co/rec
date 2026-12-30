@@ -198,7 +198,7 @@ export class DriveService {
           }
 
           const updatedDriveData = item.drivesData.slice();
-          updatedDriveData.splice(currentDriveData, 1);
+          updatedDriveData.splice(currentDriveDataIndex, 1);
           await itemRef.update({ drivesData: updatedDriveData });
 
           return {
