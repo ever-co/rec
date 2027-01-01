@@ -3,11 +3,16 @@ import { join } from 'path';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
-import { REPLACED_FONTS, serveReplacedFonts } from './replaced-fonts';
+import { serveReplacedFonts } from './replaced-fonts';
 
 const PUBLIC_PATH = join(__dirname, '..', '..', '..', 'public');
 const FONTS_PATH = join(PUBLIC_PATH, 'fonts');
 const LICENCE_FILE = /^(OFL|LICENSE)\.txt$/;
+const RELEASED_ADDRESSES = [
+  ['/fonts/Avenir/Avenir.otf', 'Nunito_Sans/NunitoSans-Regular.ttf'],
+  ['/fonts/Marker_Felt/Marker%20Felt.ttf', 'Boogaloo/Boogaloo-Regular.ttf'],
+  ['/fonts/Octavia/Octavia.otf', 'Rouge_Script/RougeScript-Regular.ttf'],
+];
 
 describe('the fonts the API serves', () => {
   let app: NestExpressApplication;
@@ -22,15 +27,15 @@ describe('the fonts the API serves', () => {
 
   afterAll(() => app.close());
 
-  it.each(Object.entries(REPLACED_FONTS))(
-    'answers the old address %s with the font that took its place',
-    async (oldAddress, newAddress) => {
+  it.each(RELEASED_ADDRESSES)(
+    'answers the old address %s with %s',
+    async (oldAddress, newFile) => {
       const response = await request(app.getHttpServer())
         .get(oldAddress)
-        .buffer()
+        .responseType('blob')
         .expect(200);
 
-      const newFont = readFileSync(join(PUBLIC_PATH, newAddress));
+      const newFont = readFileSync(join(FONTS_PATH, newFile));
       expect(newFont.equals(response.body)).toBe(true);
     },
   );
@@ -40,7 +45,7 @@ describe('the fonts the API serves', () => {
 
     const response = await request(app.getHttpServer())
       .get(address)
-      .buffer()
+      .responseType('blob')
       .expect(200);
 
     const font = readFileSync(join(PUBLIC_PATH, address));
