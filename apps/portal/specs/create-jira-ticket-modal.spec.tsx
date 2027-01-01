@@ -19,9 +19,9 @@ jest.mock('antd', () => {
       {children}
     </select>
   );
-  Select.Option = ({ value, children }: any) => (
-    <option value={value}>{children}</option>
-  );
+  Select.Option = function Option({ value, children }: any) {
+    return <option value={value}>{children}</option>;
+  };
   return {
     Modal: ({ footer, children }: any) => (
       <div>
