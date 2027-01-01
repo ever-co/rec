@@ -66,7 +66,7 @@ const useWorkspacePermissions = ({
       setMembers(getDefaultMembers());
       setTeams(getDefaultTeams());
     } else {
-      const assignAccess = (access: PermissionAccessEnum) => ({
+      const assignAccess = (access?: PermissionAccessEnum) => ({
         write: access === PermissionAccessEnum.WRITE,
         read:
           access === PermissionAccessEnum.WRITE ||
@@ -103,23 +103,15 @@ const useWorkspacePermissions = ({
         setMembers(getDefaultMembers());
       }
       if (accessItem.access.teams) {
+        // The API gives no access to a team that the item does not list.
+        const accessTeams = accessItem.access.teams;
         setTeams(
-          accessItem.access.teams.map((x) => {
-            const teamFromWorkspace = activeWorkspace.teams.find(
-              (y) => y.id === x.teamId,
-            );
-
-            if (!teamFromWorkspace?.id) {
-              console.log(
-                'missing team workspace Id in useWorkspacePermissions.ts  , when setting teams.',
-              );
-            }
-
-            return {
-              ...(teamFromWorkspace as any),
-              ...assignAccess(x.access),
-            };
-          }),
+          (activeWorkspace?.teams ?? []).map((team) => ({
+            ...team,
+            ...assignAccess(
+              accessTeams.find((x) => x.teamId === team.id)?.access,
+            ),
+          })),
         );
       } else {
         setTeams(getDefaultTeams());
@@ -189,23 +181,18 @@ const useWorkspacePermissions = ({
     collection: IDisplayMember[] | IDisplayTeam[],
     collectionType: permissionsCollectionType,
   ) => {
-    let collectionCopy = [...collection];
-    const updateState = (oldState: IDisplayMember[] | IDisplayTeam[]) => {
-      const oldStateCopy = [...oldState];
-
-      oldStateCopy[i].write = !oldStateCopy[i].write;
-      if (oldStateCopy[i].write && !oldStateCopy[i].read) {
-        oldStateCopy[i].read = true;
-      }
-
-      collectionCopy = oldStateCopy;
-
-      return oldStateCopy;
+    // Not in a state updater: React may run one only after the request below is sent.
+    const write = !collection[i].write;
+    const collectionCopy = [...collection];
+    collectionCopy[i] = {
+      ...collection[i],
+      write,
+      read: write || collection[i].read,
     };
 
     collectionType === 'member'
-      ? setMembers(updateState)
-      : setTeams(updateState as any);
+      ? setMembers(collectionCopy)
+      : setTeams(collectionCopy as IDisplayTeam[]);
 
     updateWorkspaceData(i, collectionCopy, collectionType);
   };
@@ -215,23 +202,17 @@ const useWorkspacePermissions = ({
     collection: IDisplayMember[] | IDisplayTeam[],
     collectionType: permissionsCollectionType,
   ) => {
-    let collectionCopy = [...collection];
-    const updateState = (oldState: IDisplayMember[] | IDisplayTeam[]) => {
-      const oldStateCopy = [...oldState];
-
-      oldStateCopy[i].read = !oldStateCopy[i].read;
-      if (oldStateCopy[i].write && !oldStateCopy[i].read) {
-        oldStateCopy[i].write = false;
-      }
-
-      collectionCopy = oldStateCopy;
-
-      return oldStateCopy;
+    const read = !collection[i].read;
+    const collectionCopy = [...collection];
+    collectionCopy[i] = {
+      ...collection[i],
+      read,
+      write: read && collection[i].write,
     };
 
     collectionType === 'member'
-      ? setMembers(updateState)
-      : setTeams(updateState as any);
+      ? setMembers(collectionCopy)
+      : setTeams(collectionCopy as IDisplayTeam[]);
 
     updateWorkspaceData(i, collectionCopy, collectionType);
   };

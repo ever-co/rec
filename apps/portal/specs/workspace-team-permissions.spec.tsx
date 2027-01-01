@@ -1,0 +1,159 @@
+import React, { useEffect } from 'react';
+import { createRoot, Root } from 'react-dom/client';
+
+import useWorkspacePermissions from 'hooks/useWorkspacePermissions';
+import { changeWorkspaceItemPermissionsAPI } from 'app/services/api/workspace';
+
+// The permissions modal lists the teams of the workspace. Once a folder, image or video had
+// permissions of its own, only the teams named there were listed, so the others could no longer
+// be given access. A click could also send the permission from before the click.
+
+const mockDispatch = jest.fn();
+let mockState: any;
+
+jest.mock('react-redux', () => ({
+  useSelector: (selector: (state: any) => unknown) => selector(mockState),
+  useDispatch: () => mockDispatch,
+}));
+jest.mock('app/store/panel/actions/PanelAC', () => ({
+  __esModule: true,
+  default: { setActiveWorkspace: (payload: unknown) => payload },
+}));
+jest.mock('app/services/api/workspace', () => ({
+  changeWorkspaceItemPermissionsAPI: jest.fn(),
+}));
+jest.mock('app/services/helpers/iDataResponseParser', () => ({
+  iDataResponseParser: (response: { data: unknown }) => response.data,
+}));
+
+// React 18.3 exports `act`; the pinned type definitions do not declare it yet.
+const act: (callback: () => void | Promise<void>) => Promise<void> = (
+  React as any
+).act;
+
+const changePermissions = changeWorkspaceItemPermissionsAPI as jest.Mock;
+const teamA = { id: 'team-a', name: 'Team A', members: [] };
+const teamB = { id: 'team-b', name: 'Team B', members: [] };
+
+let root: Root;
+let hook: ReturnType<typeof useWorkspacePermissions>;
+
+const Modal = ({ folder }: { folder: any }) => {
+  const current = useWorkspacePermissions({
+    folder,
+    item: undefined as any,
+    permissionItemType: 'folders',
+  });
+  useEffect(() => {
+    hook = current;
+  });
+  return null;
+};
+const open = (folder: any, teams: any) => {
+  mockState = {
+    auth: { user: { id: 'owner' } },
+    panel: {
+      activeWorkspace: {
+        id: 'workspace-1',
+        members: [{ id: 'owner' }, { id: 'member-1' }],
+        teams,
+        folders: [folder],
+      },
+    },
+  };
+  return act(() => root.render(<Modal folder={folder} />));
+};
+const shownTeams = () =>
+  hook.teams.map(({ name, read, write }) => ({ name, read, write }));
+
+beforeEach(() => {
+  (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+  jest.clearAllMocks();
+  root = createRoot(document.createElement('div'));
+});
+afterEach(() => act(() => root.unmount()));
+
+describe('permissions modal', () => {
+  it('keeps the other teams after the permission of one is changed', async () => {
+    const teams = [teamA, teamB];
+    await open({ id: 'folder-1' }, teams);
+    expect(shownTeams()).toEqual([
+      { name: 'Team A', read: true, write: true },
+      { name: 'Team B', read: true, write: true },
+    ]);
+
+    // The API answers with the folder, which now lists the changed team only.
+    const folder = {
+      id: 'folder-1',
+      access: { teams: [{ teamId: 'team-a', access: 'READ' }], members: [] },
+    };
+    changePermissions.mockResolvedValue({
+      data: { item: folder, permissionsItemType: 'folders' },
+    });
+    await act(() => hook.handleTeamWriteChange(0));
+    await open(folder, teams);
+
+    expect(shownTeams()).toEqual([
+      { name: 'Team A', read: true, write: false },
+      { name: 'Team B', read: false, write: false },
+    ]);
+
+    await act(() => hook.handleTeamReadChange(1));
+    expect(changePermissions).toHaveBeenLastCalledWith(
+      'team-b',
+      'workspace-1',
+      'folder-1',
+      false,
+      true,
+      'team',
+      'folders',
+      true,
+    );
+  });
+
+  it('lists the teams when the item names none of them', async () => {
+    await open({ id: 'folder-1', access: { teams: [], members: [] } }, [teamA]);
+
+    expect(shownTeams()).toEqual([
+      { name: 'Team A', read: false, write: false },
+    ]);
+  });
+
+  it('leaves out a team that was deleted from the workspace', async () => {
+    const access = {
+      teams: [
+        { teamId: 'deleted', access: 'WRITE' },
+        { teamId: 'team-a', access: 'WRITE' },
+      ],
+    };
+    await open({ id: 'folder-1', access }, [teamA]);
+
+    expect(shownTeams()).toEqual([{ name: 'Team A', read: true, write: true }]);
+  });
+
+  it('opens when every team of the workspace was deleted', async () => {
+    const access = { teams: [{ teamId: 'deleted', access: 'WRITE' }] };
+    await open({ id: 'folder-1', access }, undefined);
+
+    expect(hook.teams).toEqual([]);
+  });
+
+  it('sends the new permission of a member', async () => {
+    await open({ id: 'folder-1' }, [teamA]);
+    changePermissions.mockResolvedValue({ data: null });
+
+    await act(() => hook.handleMemberReadChange(0));
+
+    expect(hook.members[0]).toMatchObject({ read: false, write: false });
+    expect(changePermissions).toHaveBeenLastCalledWith(
+      'member-1',
+      'workspace-1',
+      'folder-1',
+      false,
+      false,
+      'member',
+      'folders',
+      true,
+    );
+  });
+});
