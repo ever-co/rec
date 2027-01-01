@@ -123,7 +123,7 @@ const CreateJiraTicketModal: React.FC<ICreateJiraTicketModalProps> = ({
           infoMessage(res.message);
           if (res.data && res.data.key) {
             const selectedResourceData = resource.find(
-              (item) => (item.id = selectedResource),
+              (item) => item.id === selectedResource,
             );
             if (selectedResourceData) {
               const jiraIssueLink = `${selectedResourceData.url}/browse/${res.data.key}`;
