@@ -7,6 +7,7 @@ import fs from 'fs';
 import { join } from 'path';
 import './config/instrument';
 import { AppModule } from './app.module';
+import { serveReplacedFonts } from './common/fonts/replaced-fonts';
 import { AppLogger } from './common/logging/app-logger';
 import { TMP_PATH, TMP_PATH_FIXED } from './enums/tmpPathsEnums';
 
@@ -35,6 +36,7 @@ async function bootstrap() {
     !fs.existsSync(TMP_PATH_FIXED) && fs.mkdirSync(TMP_PATH_FIXED);
   }
 
+  app.use(serveReplacedFonts);
   app.useStaticAssets(publicPath);
 
   app.setGlobalPrefix('api/v1');
