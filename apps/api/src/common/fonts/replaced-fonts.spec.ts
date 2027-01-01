@@ -30,9 +30,8 @@ describe('the fonts the API serves', () => {
         .buffer()
         .expect(200);
 
-      expect(response.body).toEqual(
-        readFileSync(join(PUBLIC_PATH, newAddress)),
-      );
+      const newFont = readFileSync(join(PUBLIC_PATH, newAddress));
+      expect(newFont.equals(response.body)).toBe(true);
     },
   );
 
@@ -44,7 +43,8 @@ describe('the fonts the API serves', () => {
       .buffer()
       .expect(200);
 
-    expect(response.body).toEqual(readFileSync(join(PUBLIC_PATH, address)));
+    const font = readFileSync(join(PUBLIC_PATH, address));
+    expect(font.equals(response.body)).toBe(true);
   });
 
   it.each(readdirSync(FONTS_PATH))(
