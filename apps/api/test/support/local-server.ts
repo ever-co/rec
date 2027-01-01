@@ -8,11 +8,16 @@ export interface LocalServer {
 
 /** An HTTP server on this machine, so that the real HTTP clients fail the way they really do. */
 export async function localServer(
-  answer: (request: IncomingMessage, response: ServerResponse) => void,
+  answer: (
+    request: IncomingMessage,
+    response: ServerResponse,
+    body: string,
+  ) => void,
 ): Promise<LocalServer> {
   const server = createServer((request, response) => {
-    request.resume();
-    request.on('end', () => answer(request, response));
+    let body = '';
+    request.setEncoding('utf8').on('data', (chunk) => (body += chunk));
+    request.on('end', () => answer(request, response, body));
   });
   await new Promise<void>((listening) =>
     server.listen(0, '127.0.0.1', listening),

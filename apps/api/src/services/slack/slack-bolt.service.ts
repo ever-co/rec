@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { App, LogLevel } from '@slack/bolt';
+import type { ConversationsListResponse } from '@slack/web-api';
 import { ResStatusEnum } from 'src/enums/ResStatusEnum';
 import { withoutRequest } from '../../common/logging/without-request';
 import { OAuthStateService } from '../shared/oauth-state.service';
@@ -56,11 +57,23 @@ export class SlackBoltService {
   public async slackChannelList(token: string) {
     let result = [];
     let members = [];
-    let channels = [];
+    const channels = [];
     if (token) {
-      const conversions = await this.boltApp.client.conversations.list({
+      // One call answers with a page of the channels: 100, unless a limit is given. Archived ones
+      // are left out, as they take no messages.
+      const pages = this.boltApp.client.paginate('conversations.list', {
         token,
-      });
+        limit: 200,
+        exclude_archived: true,
+      }) as AsyncIterable<ConversationsListResponse>;
+      for await (const page of pages) {
+        for (const item of page.channels || []) {
+          channels.push({
+            id: item.id,
+            name: item.name || null,
+          });
+        }
+      }
       const users = await this.boltApp.client.users.list({ token });
 
       if (users && users.members && users.members.length) {
@@ -74,19 +87,6 @@ export class SlackBoltService {
               : null;
           })
           .filter((x) => x);
-      }
-
-      if (
-        conversions &&
-        conversions.channels &&
-        conversions.channels.length > 0
-      ) {
-        channels = conversions.channels.map((item) => {
-          return {
-            id: item.id,
-            name: item.name || null,
-          };
-        });
       }
 
       result = members.concat(channels);

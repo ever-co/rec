@@ -1,6 +1,7 @@
 /**
  * Neither connecting Slack nor a failed Slack call logs the app's client secret, the sign-in code
- * or a token. Slack's own client runs, against a server on this machine.
+ * or a token, and the channel list holds every page of channels. Slack's own client runs, against a
+ * server on this machine.
  */
 import { captureLogs } from '../../../test/support/captured-logs';
 import {
@@ -85,5 +86,50 @@ describe('SlackBoltService', () => {
 
     expect(answer).toMatchObject({ code: 'slack_webapi_request_error' });
     expectNoSecret(JSON.stringify(answer) + logs());
+  });
+
+  it('lists the people and the channels of every page, without the archived ones', async () => {
+    const channels = Array.from({ length: 450 }, (_, i) => ({
+      id: `C${i}`,
+      name: `channel-${i}`,
+      is_archived: i % 50 === 0,
+    }));
+    // Like Slack: 100 to a page by default, and archived channels taken out of the page afterwards.
+    const slack = await localServer((request, response, body) => {
+      if (request.url === '/users.list') {
+        const members = [{ id: 'U1', profile: { display_name: 'Ann' } }];
+        return json(response, 200, { ok: true, members });
+      }
+      const query = new URLSearchParams(body);
+      const start = Number(query.get('cursor') || 0);
+      const end = start + Number(query.get('limit') || 100);
+      json(response, 200, {
+        ok: true,
+        channels: channels
+          .slice(start, end)
+          .filter(
+            (channel) =>
+              !(
+                channel.is_archived && query.get('exclude_archived') === 'true'
+              ),
+          ),
+        response_metadata: {
+          next_cursor: end < channels.length ? String(end) : '',
+        },
+      });
+    });
+
+    try {
+      const list = await serviceOn(slack).slackChannelList(TOKEN);
+
+      expect(list).toEqual([
+        { id: 'U1', name: 'Ann' },
+        ...channels
+          .filter((channel) => !channel.is_archived)
+          .map(({ id, name }) => ({ id, name })),
+      ]);
+    } finally {
+      await slack.close();
+    }
   });
 });
