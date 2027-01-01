@@ -94,6 +94,7 @@ describe('SlackBoltService', () => {
       name: `channel-${i}`,
       is_archived: i % 50 === 0,
     }));
+    const limits = [];
     // Like Slack: 100 to a page by default, and archived channels taken out of the page afterwards.
     const slack = await localServer((request, response, body) => {
       if (request.url === '/users.list') {
@@ -101,6 +102,7 @@ describe('SlackBoltService', () => {
         return json(response, 200, { ok: true, members });
       }
       const query = new URLSearchParams(body);
+      limits.push(query.get('limit'));
       const start = Number(query.get('cursor') || 0);
       const end = start + Number(query.get('limit') || 100);
       json(response, 200, {
@@ -128,6 +130,33 @@ describe('SlackBoltService', () => {
           .filter((channel) => !channel.is_archived)
           .map(({ id, name }) => ({ id, name })),
       ]);
+      expect(limits).toEqual(['200', '200', '200']);
+    } finally {
+      await slack.close();
+    }
+  });
+
+  it('stops at a page of channels whose next cursor is null', async () => {
+    let asked = 0;
+    const slack = await localServer((request, response) => {
+      if (request.url === '/users.list') {
+        return json(response, 200, { ok: true, members: [] });
+      }
+      asked += 1;
+      if (asked > 1) {
+        return json(response, 200, { ok: false, error: 'asked_again' });
+      }
+      json(response, 200, {
+        ok: true,
+        channels: [{ id: 'C1', name: 'general' }],
+        response_metadata: { next_cursor: null },
+      });
+    });
+
+    try {
+      const list = await serviceOn(slack).slackChannelList(TOKEN);
+
+      expect(list).toEqual([{ id: 'C1', name: 'general' }]);
     } finally {
       await slack.close();
     }

@@ -73,6 +73,11 @@ export class SlackBoltService {
             name: item.name || null,
           });
         }
+        // Slack may end the list with a null cursor, for which `paginate` asks for the first page
+        // again.
+        if (!page.response_metadata?.next_cursor) {
+          break;
+        }
       }
       const users = await this.boltApp.client.users.list({ token });
 
