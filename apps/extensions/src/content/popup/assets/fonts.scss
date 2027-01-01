@@ -30,14 +30,20 @@ $static-url: 'https://api.rec.so';
   src: url('#{$static-url}/fonts/Crafty_Girls/CraftyGirls-Regular.ttf');
 }
 
+// 'Octavia', 'Avenir Next Cyr' and 'Marker Felt' are drawn with other fonts under the names that edited images
+// already carry. The second address is for an API released before these files: it serves the font of its time.
+// size-adjust makes a text as wide as before, so it still fits its bubble.
 @font-face {
   font-family: 'Octavia';
-  src: url('#{$static-url}/fonts/Octavia/Octavia.otf');
+  src: url('#{$static-url}/fonts/Rouge_Script/RougeScript-Regular.ttf'),
+    url('#{$static-url}/fonts/Octavia/Octavia.otf');
 }
 
 @font-face {
   font-family: 'Avenir Next Cyr';
-  src: url('#{$static-url}/fonts/Avenir/Avenir.otf');
+  src: url('#{$static-url}/fonts/Nunito_Sans/NunitoSans-Regular.ttf'),
+    url('#{$static-url}/fonts/Avenir/Avenir.otf');
+  size-adjust: 97%;
 }
 
 @font-face {
@@ -90,7 +96,9 @@ $static-url: 'https://api.rec.so';
 
 @font-face {
   font-family: 'Marker Felt';
-  src: url('#{$static-url}/fonts/Marker_Felt/Marker Felt.ttf');
+  src: url('#{$static-url}/fonts/Boogaloo/Boogaloo-Regular.ttf'),
+    url('#{$static-url}/fonts/Marker_Felt/Marker Felt.ttf');
+  size-adjust: 108%;
 }
 
 @font-face {
