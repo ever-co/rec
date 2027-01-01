@@ -94,18 +94,24 @@ const useWorkspacePermissions = ({
           };
         });
 
+        // In the order of the workspace: a row must not move when its permission is saved.
         setMembers([
-          ...accessMembers,
           ...activeWorkspace.members
             .filter(
               (x) =>
-                x.id !== user?.id && accessMembers.every((y) => y.id !== x.id),
+                x.id !== user?.id || accessMembers.some((y) => y.id === x.id),
             )
-            .map((x) => ({
-              ...x,
-              read: true,
-              write: true,
-            })),
+            .map(
+              (x) =>
+                accessMembers.find((y) => y.id === x.id) ?? {
+                  ...x,
+                  read: true,
+                  write: true,
+                },
+            ),
+          ...accessMembers.filter((x) =>
+            activeWorkspace.members.every((y) => y.id !== x.id),
+          ),
         ]);
       } else {
         setMembers(getDefaultMembers());

@@ -58,13 +58,18 @@ const Modal = ({ item, type }: { item: any; type: Collection }) => {
   });
   return null;
 };
-const open = (item: any, teams: any, type: Collection = 'folders') => {
+const open = (
+  item: any,
+  teams: any,
+  type: Collection = 'folders',
+  members = ['owner', 'member-1'],
+) => {
   mockState = {
     auth: { user: { id: 'owner' } },
     panel: {
       activeWorkspace: {
         id: 'workspace-1',
-        members: [{ id: 'owner' }, { id: 'member-1' }],
+        members: members.map((id) => ({ id })),
         teams,
         [type]: [item],
       },
@@ -190,6 +195,47 @@ describe('permissions modal', () => {
     await open({ id: 'folder-1', access }, undefined);
 
     expect(hook.teams).toEqual([]);
+  });
+
+  it('keeps a member in the same row after its permission is saved', async () => {
+    const members = ['owner', 'ana', 'ben', 'cai'];
+    await open({ id: 'folder-1' }, [teamA], 'folders', members);
+
+    const access = { teams: [], members: [{ uid: 'cai', access: 'READ' }] };
+    changePermissions.mockResolvedValue({
+      data: {
+        item: { id: 'folder-1', access },
+        permissionsItemType: 'folders',
+      },
+    });
+    await act(() => hook.handleMemberWriteChange(2));
+    expect(hook.members).toMatchObject([
+      { id: 'ana', read: true, write: true },
+      { id: 'ben', read: true, write: true },
+      { id: 'cai', read: true, write: false },
+    ]);
+
+    await act(() => hook.handleMemberReadChange(2));
+    expect(changePermissions.mock.calls.map(([id]) => id)).toEqual([
+      'cai',
+      'cai',
+    ]);
+  });
+
+  it('still lists everyone the item names', async () => {
+    const access = {
+      members: [
+        { uid: 'left', access: 'READ' },
+        { uid: 'owner', access: 'WRITE' },
+      ],
+    };
+    await open({ id: 'folder-1', access }, [teamA]);
+
+    expect(hook.members).toMatchObject([
+      { id: 'owner', read: true, write: true },
+      { id: 'member-1', read: true, write: true },
+      { id: 'left', read: true, write: false },
+    ]);
   });
 
   it('sends the new permission of a member', async () => {
