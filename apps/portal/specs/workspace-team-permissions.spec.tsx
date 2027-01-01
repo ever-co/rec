@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useReducer } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 
 import useWorkspacePermissions from 'hooks/useWorkspacePermissions';
@@ -8,8 +8,12 @@ import { changeWorkspaceItemPermissionsAPI } from 'app/services/api/workspace';
 // permissions of its own, only the teams named there were listed, so the others could no longer
 // be given access. A click could also send the permission from before the click.
 
-const mockDispatch = jest.fn();
 let mockState: any;
+let rerender: () => void;
+const mockDispatch = jest.fn((panel: unknown) => {
+  mockState = { ...mockState, panel };
+  rerender();
+});
 
 jest.mock('react-redux', () => ({
   useSelector: (selector: (state: any) => unknown) => selector(mockState),
@@ -38,18 +42,23 @@ const teamB = { id: 'team-b', name: 'Team B', members: [] };
 let root: Root;
 let hook: ReturnType<typeof useWorkspacePermissions>;
 
-const Modal = ({ folder }: { folder: any }) => {
+type Collection = 'folders' | 'screenshots' | 'videos';
+
+const Modal = ({ item, type }: { item: any; type: Collection }) => {
+  const isFolder = type === 'folders';
   const current = useWorkspacePermissions({
-    folder,
-    item: undefined as any,
-    permissionItemType: 'folders',
+    folder: isFolder ? item : undefined,
+    item: (isFolder ? undefined : item) as any,
+    permissionItemType: type,
   });
+  const [, update] = useReducer((count: number) => count + 1, 0);
   useEffect(() => {
     hook = current;
+    rerender = update;
   });
   return null;
 };
-const open = (folder: any, teams: any) => {
+const open = (item: any, teams: any, type: Collection = 'folders') => {
   mockState = {
     auth: { user: { id: 'owner' } },
     panel: {
@@ -57,11 +66,11 @@ const open = (folder: any, teams: any) => {
         id: 'workspace-1',
         members: [{ id: 'owner' }, { id: 'member-1' }],
         teams,
-        folders: [folder],
+        [type]: [item],
       },
     },
   };
-  return act(() => root.render(<Modal folder={folder} />));
+  return act(() => root.render(<Modal item={item} type={type} />));
 };
 const shownTeams = () =>
   hook.teams.map(({ name, read, write }) => ({ name, read, write }));
@@ -91,6 +100,16 @@ describe('permissions modal', () => {
       data: { item: folder, permissionsItemType: 'folders' },
     });
     await act(() => hook.handleTeamWriteChange(0));
+    expect(changePermissions).toHaveBeenLastCalledWith(
+      'team-a',
+      'workspace-1',
+      'folder-1',
+      false,
+      true,
+      'team',
+      'folders',
+      true,
+    );
     await open(folder, teams);
 
     expect(shownTeams()).toEqual([
@@ -110,6 +129,41 @@ describe('permissions modal', () => {
       true,
     );
   });
+
+  it.each<Collection>(['folders', 'screenshots', 'videos'])(
+    'shows the saved permissions while it stays open (%s)',
+    async (type) => {
+      const data = { id: 'item-1' };
+      await open(
+        type === 'folders' ? data : { dbData: data },
+        [teamA, teamB],
+        type,
+      );
+
+      const access = { teams: [{ teamId: 'team-a', access: 'READ' }] };
+      changePermissions.mockResolvedValue({
+        data: { item: { ...data, access }, permissionsItemType: type },
+      });
+      await act(() => hook.handleTeamWriteChange(0));
+
+      expect(shownTeams()).toEqual([
+        { name: 'Team A', read: true, write: false },
+        { name: 'Team B', read: false, write: false },
+      ]);
+
+      await act(() => hook.handleTeamReadChange(1));
+      expect(changePermissions).toHaveBeenLastCalledWith(
+        'team-b',
+        'workspace-1',
+        'item-1',
+        false,
+        true,
+        'team',
+        type,
+        type === 'folders',
+      );
+    },
+  );
 
   it('lists the teams when the item names none of them', async () => {
     await open({ id: 'folder-1', access: { teams: [], members: [] } }, [teamA]);

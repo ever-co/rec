@@ -46,8 +46,16 @@ const useWorkspacePermissions = ({
 
   const [teams, setTeams] = useState<IDisplayTeam[]>([]);
 
+  // `folder` and `item` are from when the modal was opened; the store has what was saved since.
+  const savedItem = folder
+    ? activeWorkspace?.folders?.find((x) => x.id === folder.id)
+    : [
+        ...(activeWorkspace?.screenshots ?? []),
+        ...(activeWorkspace?.videos ?? []),
+      ].find((x) => x.dbData && x.dbData.id === item?.dbData?.id)?.dbData;
+  const accessItem = savedItem ?? folder ?? item?.dbData;
+
   useEffect(() => {
-    const accessItem = folder ? folder : item?.dbData;
     const getDefaultMembers = () =>
       activeWorkspace?.members
         ?.filter((x) => x.id !== user?.id)
@@ -116,7 +124,7 @@ const useWorkspacePermissions = ({
         setTeams(getDefaultTeams());
       }
     }
-  }, [folder, item]);
+  }, [accessItem]);
 
   const updateWorkspaceData = async (
     i: number,
