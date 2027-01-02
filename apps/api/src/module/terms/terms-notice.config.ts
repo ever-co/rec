@@ -1,5 +1,3 @@
-import { parseVersion } from 'terms-acceptance';
-
 /** How many days after a person first saw the notice the new Terms apply to them. */
 export const TERMS_NOTICE_DAYS = 30;
 
@@ -19,6 +17,9 @@ const VERSION = 'TERMS_UPDATE_NOTICE_VERSION';
 const DATE = 'TERMS_UPDATE_NOTICE_DATE';
 const URL_SETTING = 'TERMS_UPDATE_NOTICE_URL';
 
+/** In full, as the published documents write it: the two are compared as they are. */
+const VERSION_FORMAT = /^\d{1,5}\.\d{1,5}\.\d{1,5}$/;
+
 type Environment = Record<string, string | undefined>;
 
 /** A calendar day (midnight UTC), or a moment that states its time zone; null for anything else. */
@@ -30,35 +31,39 @@ function parseMoment(value: string): Date | null {
     );
   if (!isDay && !isMoment) return null;
 
+  // `2027-02-31` must not silently become 3 March.
+  const day = value.slice(0, 10);
+  const midnight = new Date(day);
+  if (Number.isNaN(midnight.getTime())) return null;
+  if (midnight.toISOString().slice(0, 10) !== day) return null;
+
   const moment = new Date(value);
   if (Number.isNaN(moment.getTime())) return null;
-  // `2027-02-31` must not silently become 3 March.
-  if (isDay && moment.toISOString().slice(0, 10) !== value) return null;
   return moment;
 }
 
 function isWebAddress(value: string): boolean {
-  try {
-    return ['http:', 'https:'].includes(new URL(value).protocol);
-  } catch {
-    return false;
-  }
+  // `https:example.com` parses too, but a browser reads it as a path of the portal.
+  return /^https?:\/\//i.test(value) && URL.canParse(value);
 }
+
+const read = (env: Environment, name: string): string =>
+  env[name]?.trim() ?? '';
 
 /** The settings of the notice, and the names of those that keep it off although another one is set. */
 export function readTermsNoticeSettings(env: Environment = process.env): {
   config: TermsNoticeConfig | null;
   invalid: string[];
 } {
-  const version = env[VERSION]?.trim() ?? '';
-  const date = env[DATE]?.trim() ?? '';
-  const url = env[URL_SETTING]?.trim() ?? '';
+  const version = read(env, VERSION);
+  const date = read(env, DATE);
+  const url = read(env, URL_SETTING);
 
   if (!version && !date && !url) return { config: null, invalid: [] };
 
   const publishedAt = parseMoment(date);
   const invalid: string[] = [];
-  if (!parseVersion(version)) invalid.push(VERSION);
+  if (!VERSION_FORMAT.test(version)) invalid.push(VERSION);
   if (!publishedAt) invalid.push(DATE);
   if (!isWebAddress(url)) invalid.push(URL_SETTING);
 
