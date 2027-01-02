@@ -1,0 +1,15 @@
+Ever Rec Platform
+Copyright © 2024-present, Ever Co. LTD.
+
+The source code in this repository is licensed under the Apache License, Version 2.0. See the LICENSE file.
+
+Versions released before 1 January 2027 were published under the GNU Affero General Public License, version 3 (AGPL-3.0). They stay available under that license.
+
+Files and folders that state their own license (for example fonts, icons and code from other projects) keep it.
+
+The font files under apps/api/public/fonts/ come from other projects. They are not part of this license grant; each keeps the terms of its source (most of them are under the SIL Open Font License or the Apache License, with the license file next to them).
+
+The video tool ffmpeg, which the software gets through the ffmpeg-static package and runs as a separate program, is not part of this license grant. The ffmpeg-static package is under the GNU General Public License, version 3 or later, and each ffmpeg binary keeps the license of its own build.
+
+Ever® and the names and logos of the Ever products are trademarks of Ever Co. LTD. They are NOT licensed under
+the Apache License, Version 2.0. See the Trademarks section of README.md.

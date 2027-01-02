@@ -2,7 +2,7 @@
 	"name": "ever-rec",
 	"version": "0.1.0",
 	"description": "Ever Rec - Screen Capture, Screen Recording, Images & Video Sharing Platform",
-	"license": "AGPL-3.0",
+	"license": "Apache-2.0",
 	"homepage": "https://rec.so",
 	"repository": {
 		"type": "git",
