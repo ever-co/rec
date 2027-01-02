@@ -101,6 +101,18 @@ export class TermsReacceptDto {
   documents: TermsAcceptanceClaimDto[];
 }
 
+/** The version of the new Terms the notice showed, echoed from `GET /terms/notice`. */
+export class TermsNoticeDto {
+  @ApiProperty({
+    description: 'Version of the Terms in the notice',
+    example: '2.0.0',
+  })
+  @IsNotEmpty()
+  @IsString()
+  @MaxLength(64)
+  version: string;
+}
+
 export class RegisterDto {
   @ApiProperty({
     description: 'User email address',
