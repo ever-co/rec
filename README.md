@@ -523,7 +523,7 @@ pnpm build:extensions  # Build extensions
 
 **Ever Rec Platform** follows good security practices, but 100% security cannot be guaranteed in any software!
 **Ever Rec Platform** is provided AS IS without any warranty. Use at your own risk!
-See more details in the [LICENSES.md](LICENSES.md).
+See more details in the [LICENSE](LICENSE) file.
 
 In a production setup, all client-side to server-side (backend, APIs) communications should be encrypted using HTTPS/WSS/SSL (REST APIs, GraphQL endpoint, Socket.io WebSockets, etc.).
 
@@ -531,17 +531,11 @@ If you discover any issue regarding security, please disclose the information re
 
 ## 🛡️ License
 
-This software is available under the following licenses:
+Ever® Rec™ Platform is open source under the [Apache License, Version 2.0](LICENSE). Copyright © 2024-present, Ever Co. LTD (see [NOTICE](NOTICE)).
 
--   [Ever® Rec™ Platform Community Edition](https://github.com/ever-co/rec/blob/master/LICENSES.md#ever-rec-platform-community-edition-license)
--   [Ever® Rec™ Platform Small Business](https://github.com/ever-co/rec/blob/master/LICENSES.md#ever-rec-platform-small-business-license)
--   [Ever® Rec™ Platform Enterprise](https://github.com/ever-co/rec/blob/master/LICENSES.md#ever-rec-platform-enterprise-license)
+You may use, change and distribute it, in open-source and in closed-source products, under the terms of that license. When you host it yourself, its members and companies are unlimited.
 
-#### The default Ever® Rec™ Platform license, without a valid Ever® Rec™ Platform Enterprise or Ever® Rec™ Platform Small Business License agreement, is the Ever® Rec™ Platform Community Edition License
-
-We support the open-source community. If you're building awesome non-profit/open-source projects, we're happy to help and will provide (subject to [acceptance criteria](https://github.com/ever-co/rec/wiki/Free-license-and-hosting-for-Non-profit-and-Open-Source-projects)) Ever Rec Enterprise edition license and free hosting option! Feel free to contact us at <mailto:ever@ever.co> to make a request. More details are explained in our [Wiki](https://github.com/ever-co/rec/wiki/Free-license-and-hosting-for-Non-profit-and-Open-Source-projects).
-
-#### Please see [LICENSES](LICENSES.md) for more information on licenses
+We support the open-source community. If you're building awesome non-profit/open-source projects, we're happy to help with a free hosting option (subject to [acceptance criteria](https://github.com/ever-co/gauzy/wiki/Free-license-and-hosting-for-Non-profit-and-Open-Source-projects)). Feel free to contact us at <mailto:ever@ever.co> to make a request.
 
 [![FOSSA Status](https://app.fossa.io/api/projects/git%2Bgithub.com%2Fever-co%2Fever-rec.svg?type=large)](https://app.fossa.io/projects/git%2Bgithub.com%2Fever-co%2Fever-rec?ref=badge_large)
 
@@ -587,7 +581,7 @@ You can also view a full list of our [contributors tracked by Github](https://gi
 
 ## ©️ Copyright
 
-#### Copyright © 2024-present, Ever Co. LTD. All rights reserved
+#### Copyright © 2024-present, Ever Co. LTD
 
 ---
 
