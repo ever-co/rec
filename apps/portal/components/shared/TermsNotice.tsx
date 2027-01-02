@@ -156,8 +156,12 @@ const TermsNotice: FC = () => {
     [mutate],
   );
 
-  if (!notice) return null;
-  return <TermsNoticeBand notice={notice} onChange={setNotice} />;
+  // Always in the page, so that a screen reader hears the notice, or an error, when it appears.
+  return (
+    <div aria-live="polite" className="tw-shrink-0">
+      {notice && <TermsNoticeBand notice={notice} onChange={setNotice} />}
+    </div>
+  );
 };
 
 export default TermsNotice;

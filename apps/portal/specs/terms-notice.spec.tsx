@@ -152,17 +152,19 @@ describe('TermsNotice', () => {
     await render(page);
     const main = container.querySelector('main');
     expect(main?.textContent).toBe('My images');
-    expect(byTestId('terms-notice')?.nextElementSibling).toBe(main);
+    expect(byTestId('terms-notice')?.parentElement?.nextElementSibling).toBe(
+      main,
+    );
   });
 
   it('shows nothing when the API has no notice, or cannot be read', async () => {
     getNotice.mockResolvedValue(null);
     await render();
-    expect(container.innerHTML).toBe('');
+    expect(container.textContent).toBe('');
 
     getNotice.mockRejectedValue(new Error('404'));
     await render();
-    expect(container.innerHTML).toBe('');
+    expect(container.textContent).toBe('');
   });
 
   it('asks nothing for a visitor who is not signed in', async () => {
@@ -202,6 +204,14 @@ describe('TermsNotice', () => {
     await render();
     await reportRatio(1);
     expect(byTestId('terms-notice')?.textContent).toContain('March 3, 2030');
+  });
+
+  it('is read out when it appears', async () => {
+    await render();
+    const region = byTestId('terms-notice')?.parentElement;
+    expect(region?.getAttribute('aria-live')).toBe('polite');
+    await click('terms-notice-later');
+    expect(container.contains(region as Node)).toBe(true);
   });
 
   it('accepts the version on screen and goes away once that is stored', async () => {
