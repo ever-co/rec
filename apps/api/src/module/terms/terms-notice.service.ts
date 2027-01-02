@@ -47,11 +47,18 @@ const addDays = (moment: string, days: number): string => {
   return date.toISOString();
 };
 
+/** From midnight UTC, so that the day the notice names is the moment the new Terms apply, in every product. */
+const termsApplyFrom = (firstShownAt: string): string => {
+  const startOfDay = new Date(firstShownAt);
+  startOfDay.setUTCHours(0, 0, 0, 0);
+  return addDays(startOfDay.toISOString(), TERMS_NOTICE_DAYS + 1);
+};
+
 /**
  * The notice that tells an existing account about new Terms of Service.
  *
- * It blocks nothing. The new Terms apply to a person once they accept them here, or
- * {@link TERMS_NOTICE_DAYS} days after the notice was first on their screen. Off unless the three
+ * It blocks nothing. The new Terms apply to a person once they accept them here, or once
+ * {@link TERMS_NOTICE_DAYS} full days (UTC) have passed since the day they first saw it. Off unless the three
  * `TERMS_UPDATE_NOTICE_*` settings are valid: a self-hosted installation never shows its users the Terms of
  * somebody else's service.
  */
@@ -135,7 +142,7 @@ export class TermsNoticeService {
   private isSettled(row: TermsNoticeRow): boolean {
     const now = new Date().toISOString();
     const isHidden = row.hiddenUntil !== null && row.hiddenUntil > now;
-    const isInForce = addDays(row.firstShownAt, TERMS_NOTICE_DAYS) <= now;
+    const isInForce = termsApplyFrom(row.firstShownAt) <= now;
     return row.acceptedAt !== null || isHidden || isInForce;
   }
 
@@ -173,7 +180,7 @@ export class TermsNoticeService {
       version,
       url,
       firstShownAt,
-      appliesFrom: addDays(countsFrom, TERMS_NOTICE_DAYS),
+      appliesFrom: termsApplyFrom(countsFrom),
     };
   }
 

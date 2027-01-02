@@ -169,12 +169,12 @@ describe('TermsNoticeService', () => {
       version: NEW_VERSION,
       url: 'https://example.com/terms',
       firstShownAt: null,
-      appliesFrom: '2030-03-02T09:00:00.000Z',
+      appliesFrom: '2030-03-03T00:00:00.000Z',
     });
     expect(services.firestore.rows.size).toBe(0);
   });
 
-  it('counts the 30 days from the first time the notice was on the screen', async () => {
+  it('counts from the first time the notice was on the screen', async () => {
     const services = newServices();
     await signUp(services);
 
@@ -185,7 +185,7 @@ describe('TermsNoticeService', () => {
 
     expect(first).toMatchObject({
       firstShownAt: '2030-02-10T09:00:00.000Z',
-      appliesFrom: '2030-03-12T09:00:00.000Z',
+      appliesFrom: '2030-03-13T00:00:00.000Z',
     });
     expect(second).toEqual(first);
     expect(await services.notice.pending(UID)).toEqual(first);
@@ -204,18 +204,25 @@ describe('TermsNoticeService', () => {
     passDays(3);
     expect(await services.notice.pending(UID)).toMatchObject({
       firstShownAt: START.toISOString(),
-      appliesFrom: '2030-03-02T09:00:00.000Z',
+      appliesFrom: '2030-03-03T00:00:00.000Z',
     });
   });
 
-  it('ends after 30 days: the new Terms apply then', async () => {
+  it.each([
+    '2030-01-31T00:00:00.000Z',
+    '2030-01-31T20:00:00.000Z',
+    '2030-01-31T23:59:59.999Z',
+  ])('leaves 30 full days to a person who saw it at %s', async (firstShown) => {
     const services = newServices();
     await signUp(services);
+    jest.setSystemTime(new Date(firstShown));
     await services.notice.markShown(UID, NEW_VERSION);
 
-    passDays(29);
-    expect(await services.notice.pending(UID)).not.toBeNull();
-    passDays(1);
+    jest.setSystemTime(new Date('2030-03-02T23:59:59.999Z'));
+    expect(await services.notice.pending(UID)).toMatchObject({
+      appliesFrom: '2030-03-03T00:00:00.000Z',
+    });
+    jest.setSystemTime(new Date('2030-03-03T00:00:00.000Z'));
     expect(await services.notice.pending(UID)).toBeNull();
   });
 

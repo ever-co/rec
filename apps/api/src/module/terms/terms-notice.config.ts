@@ -1,4 +1,4 @@
-/** How many days after a person first saw the notice the new Terms apply to them. */
+/** The full days a person has to read the new Terms. The day they first saw the notice comes on top. */
 export const TERMS_NOTICE_DAYS = 30;
 
 /** How many days "Later" hides the notice. */
