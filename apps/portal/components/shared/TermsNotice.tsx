@@ -141,6 +141,17 @@ const TermsNoticeBand: FC<ITermsNoticeBandProps> = ({ notice, onChange }) => {
 };
 
 /**
+ * The buttons of the notice go away with it, and the browser then starts again at the top of the page. This keeps the
+ * focus where the notice was, right before the page, unless the person has moved on to something else.
+ */
+const keepFocusAt = (region: HTMLElement | null) => {
+  const focused = document.activeElement;
+  const isElsewhere = focused !== document.body && !region?.contains(focused);
+  if (isElsewhere) return;
+  region?.focus({ preventScroll: true });
+};
+
+/**
  * Tells an account about new Terms of Service, above the page, with a link and a button to accept them.
  *
  * It blocks nothing. The API decides whether there is a notice, and keeps when it was first shown, put off or
@@ -150,6 +161,7 @@ const TermsNotice: FC = () => {
   const userId: string | undefined = useSelector(
     (state: RootStateOrAny) => state.auth?.user?.id,
   );
+  const region = useRef<HTMLDivElement>(null);
   const { isAnnounced } = useTermsAnnounced(userId);
   // Every page mounts its own layout: the cache keeps the notice in place from one page to the next. After an hour
   // the next page, or coming back to the tab, asks again: "Later" is over after a few days, and the person may have
@@ -161,6 +173,7 @@ const TermsNotice: FC = () => {
   );
   const setNotice = useCallback(
     (next: ITermsNotice | null) => {
+      if (!next) keepFocusAt(region.current);
       mutate(next, false);
     },
     [mutate],
@@ -168,7 +181,12 @@ const TermsNotice: FC = () => {
 
   // Always in the page, so that a screen reader hears the notice, or an error, when it appears.
   return (
-    <div aria-live="polite" className="tw-shrink-0">
+    <div
+      ref={region}
+      tabIndex={-1}
+      aria-live="polite"
+      className="tw-shrink-0 tw-outline-none"
+    >
       {notice && (
         <TermsNoticeBand key={userId} notice={notice} onChange={setNotice} />
       )}

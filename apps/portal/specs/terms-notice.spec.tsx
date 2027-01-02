@@ -297,6 +297,39 @@ describe('TermsNotice', () => {
     expect(answer).toHaveBeenCalledWith('later', '2.0.0');
   });
 
+  it.each(['terms-notice-accept', 'terms-notice-later'])(
+    'keeps the focus right before the page after %s',
+    async (button) => {
+      await render();
+      const region = byTestId('terms-notice')?.parentElement;
+      byTestId(button)?.focus();
+
+      await click(button);
+
+      expect(byTestId('terms-notice')).toBeNull();
+      expect(document.activeElement).toBe(region);
+    },
+  );
+
+  it('leaves the focus alone when the person moved on while it was saved', async () => {
+    let stored: () => void = () => undefined;
+    answer.mockReturnValue(new Promise<void>((resolve) => (stored = resolve)));
+    const page = (
+      <>
+        <TermsNotice />
+        <input data-testid="search" />
+      </>
+    );
+    await render(page);
+    await click('terms-notice-accept');
+    byTestId('search')?.focus();
+
+    await act(async () => stored());
+
+    expect(byTestId('terms-notice')).toBeNull();
+    expect(document.activeElement).toBe(byTestId('search'));
+  });
+
   it('stays away when the first showing is answered after "Later"', async () => {
     const answerShown = holdShownAnswer();
     await render();
