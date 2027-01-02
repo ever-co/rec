@@ -74,6 +74,7 @@ const TermsNoticeBand: FC<ITermsNoticeBandProps> = ({ notice, onChange }) => {
     answerTermsNoticeAPI('later', version).catch(() => undefined);
   };
 
+  // The new Terms apply from midnight UTC: in the reader's own time zone it could name the day before.
   const date = new Intl.DateTimeFormat(activeLanguage(i18n), {
     dateStyle: 'long',
     timeZone: 'UTC',

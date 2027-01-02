@@ -71,7 +71,7 @@ const notice = {
   version: '2.0.0',
   url: 'https://example.com/terms',
   firstShownAt: null,
-  appliesFrom: '2030-03-02T23:30:00.000Z',
+  appliesFrom: '2030-03-02T00:00:00.000Z',
 };
 
 const loadStrings = (language: string): Record<string, string> =>
@@ -144,7 +144,7 @@ beforeEach(() => {
   markShown.mockResolvedValue({
     ...notice,
     firstShownAt: '2030-02-01T08:00:00.000Z',
-    appliesFrom: '2030-03-03T08:00:00.000Z',
+    appliesFrom: '2030-03-03T00:00:00.000Z',
   });
   answer.mockResolvedValue(undefined);
   (globalThis as any).IntersectionObserver = class {

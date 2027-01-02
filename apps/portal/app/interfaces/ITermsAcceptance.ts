@@ -62,7 +62,7 @@ export interface ITermsNotice {
   url: string;
   /** Null until the notice was on this person's screen. */
   firstShownAt: string | null;
-  /** When the new Terms apply if the person does not accept them before. */
+  /** When the new Terms apply if the person does not accept them before: midnight UTC of the day to name. */
   appliesFrom: string;
 }
 
