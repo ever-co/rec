@@ -2,48 +2,32 @@ import { FC, useCallback, useEffect, useRef, useState } from 'react';
 import { RootStateOrAny, useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
 import useSWR from 'swr';
-import { getTermsNoticeAPI, reportTermsNoticeAPI } from 'app/services/api/auth';
+import { ITermsNotice } from 'app/interfaces/ITermsAcceptance';
+import {
+  answerTermsNoticeAPI,
+  getTermsNoticeAPI,
+  markTermsNoticeShownAPI,
+} from 'app/services/api/auth';
 import { Button } from 'components/ui/button';
 import { activeLanguage } from 'i18n/direction';
 
 /** The share of the title that has to be on the screen for the notice to count as shown. */
 const SHOWN_RATIO = 0.5;
 
-/**
- * Tells an account about new Terms of Service, above the page, with a link and a button to accept them.
- *
- * It blocks nothing. The API decides whether there is a notice, and keeps when it was first shown, put off or
- * accepted. While it loads, and when it cannot be read, nothing is shown.
- */
-const TermsNotice: FC = () => {
+interface ITermsNoticeBandProps {
+  notice: ITermsNotice;
+  onChange: (notice: ITermsNotice | null) => void;
+}
+
+const TermsNoticeBand: FC<ITermsNoticeBandProps> = ({ notice, onChange }) => {
   const { t, i18n } = useTranslation();
-  const userId: string | undefined = useSelector(
-    (state: RootStateOrAny) => state.auth?.user?.id,
-  );
-  // Every page mounts its own layout: the cache keeps the notice in place from one page to the next.
-  const { data: notice, mutate } = useSWR(
-    userId ? ['terms-notice', userId] : null,
-    () => getTermsNoticeAPI(),
-    {
-      revalidateIfStale: false,
-      revalidateOnFocus: false,
-      revalidateOnReconnect: false,
-      shouldRetryOnError: false,
-    },
-  );
   const [state, setState] = useState<'idle' | 'saving' | 'failed'>('idle');
   const title = useRef<HTMLHeadingElement>(null);
-  const version = notice?.version;
-  const isNew = notice?.firstShownAt === null;
-
-  const markReported = useCallback(() => {
-    const firstShownAt = new Date().toISOString();
-    mutate((current) => current && { ...current, firstShownAt }, false);
-  }, [mutate]);
+  const { version, url, appliesFrom } = notice;
+  const isNew = notice.firstShownAt === null;
 
   useEffect(() => {
-    const element = title.current;
-    if (!element || !version || !isNew) return;
+    if (!title.current || !isNew) return;
 
     // The browser reports nothing for a tab in the background, so a notice nobody could see does not count.
     const observer = new IntersectionObserver(
@@ -53,50 +37,47 @@ const TermsNotice: FC = () => {
         );
         if (!isOnScreen) return;
         observer.disconnect();
+        // The 30 days start now, so the API answers the day that counts.
         // If this is lost, the next page that shows the notice reports it again.
-        reportTermsNoticeAPI('shown', version)
-          .then(markReported)
+        markTermsNoticeShownAPI(version)
+          .then(onChange)
           .catch(() => undefined);
       },
       { threshold: SHOWN_RATIO },
     );
-    observer.observe(element);
+    observer.observe(title.current);
     return () => observer.disconnect();
-  }, [version, isNew, markReported]);
-
-  if (!notice) return null;
-
-  const close = () => mutate(null, false);
+  }, [isNew, version, onChange]);
 
   const accept = async () => {
     if (state === 'saving') return;
     setState('saving');
     try {
-      await reportTermsNoticeAPI('accept', notice.version);
-      setState('idle');
-      close();
+      await answerTermsNoticeAPI('accept', version);
+      onChange(null);
     } catch {
       setState('failed');
     }
   };
 
   const later = () => {
-    close();
-    reportTermsNoticeAPI('later', notice.version).catch(() => undefined);
+    onChange(null);
+    answerTermsNoticeAPI('later', version).catch(() => undefined);
   };
 
   const date = new Intl.DateTimeFormat(activeLanguage(i18n), {
     dateStyle: 'long',
     timeZone: 'UTC',
-  }).format(new Date(notice.appliesFrom));
+  }).format(new Date(appliesFrom));
   const isSaving = state === 'saving';
-  const acceptLabel = isSaving ? 'accepting' : 'accept';
+  let acceptLabel: 'accept' | 'accepting' = 'accept';
+  if (isSaving) acceptLabel = 'accepting';
 
   return (
     <section
       aria-labelledby="terms-notice-title"
       data-testid="terms-notice"
-      className="tw-flex tw-shrink-0 tw-flex-col tw-gap-3 tw-border-0 tw-border-b tw-border-solid tw-border-border tw-bg-card tw-px-4 tw-py-3 md:tw-px-6 lg:tw-flex-row lg:tw-items-center lg:tw-justify-between lg:tw-gap-6"
+      className="tw-flex tw-flex-col tw-gap-3 tw-border-0 tw-border-b tw-border-solid tw-border-border tw-bg-card tw-px-4 tw-py-3 md:tw-px-6 lg:tw-flex-row lg:tw-items-center lg:tw-justify-between lg:tw-gap-6"
     >
       <div className="tw-min-w-0 tw-text-sm tw-leading-5">
         <h2
@@ -109,7 +90,7 @@ const TermsNotice: FC = () => {
         <p className="tw-m-0 tw-text-muted-foreground">
           {t('page.termsNotice.inForce', { date })}{' '}
           <a
-            href={notice.url}
+            href={url}
             target="_blank"
             rel="noopener noreferrer"
             className="tw-text-brand-text tw-underline tw-underline-offset-4"
@@ -117,13 +98,14 @@ const TermsNotice: FC = () => {
             {t('page.termsNotice.read')}
           </a>
         </p>
-        {/* Always in the page, so that a screen reader hears the message when it appears. */}
-        <p
-          role="status"
-          className="tw-m-0 tw-text-destructive-text empty:tw-hidden"
-        >
-          {state === 'failed' && t('page.termsNotice.failed')}
-        </p>
+        {state === 'failed' && (
+          <p
+            data-testid="terms-notice-failed"
+            className="tw-m-0 tw-text-destructive-text"
+          >
+            {t('page.termsNotice.failed')}
+          </p>
+        )}
       </div>
       <div className="tw-flex tw-shrink-0 tw-items-center tw-gap-2">
         <Button
@@ -145,6 +127,38 @@ const TermsNotice: FC = () => {
       </div>
     </section>
   );
+};
+
+/**
+ * Tells an account about new Terms of Service, above the page, with a link and a button to accept them.
+ *
+ * It blocks nothing. The API decides whether there is a notice, and keeps when it was first shown, put off or
+ * accepted. While it loads, and when it cannot be read, nothing is shown.
+ */
+const TermsNotice: FC = () => {
+  const userId: string | undefined = useSelector(
+    (state: RootStateOrAny) => state.auth?.user?.id,
+  );
+  // Every page mounts its own layout: the cache keeps the notice in place from one page to the next.
+  const { data: notice, mutate } = useSWR(
+    userId ? ['terms-notice', userId] : null,
+    () => getTermsNoticeAPI(),
+    {
+      revalidateIfStale: false,
+      revalidateOnFocus: false,
+      revalidateOnReconnect: false,
+      shouldRetryOnError: false,
+    },
+  );
+  const setNotice = useCallback(
+    (next: ITermsNotice | null) => {
+      mutate(next, false);
+    },
+    [mutate],
+  );
+
+  if (!notice) return null;
+  return <TermsNoticeBand notice={notice} onChange={setNotice} />;
 };
 
 export default TermsNotice;

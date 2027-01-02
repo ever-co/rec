@@ -59,14 +59,16 @@ const getTermsNoticeAPI = async (): Promise<ITermsNotice | null> => {
   return response?.notice ?? null;
 };
 
-/** What the person did with the notice: it came on their screen, they put it off, or they accepted. */
-type TermsNoticeEvent = 'shown' | 'later' | 'accept';
+/** Records that the notice was on the screen. The answer is the notice with the day that counts from then on. */
+const markTermsNoticeShownAPI = (version: string): Promise<ITermsNotice> =>
+  api.post('/api/v1/terms/notice/shown', { version });
 
-const reportTermsNoticeAPI = async (
-  event: TermsNoticeEvent,
+/** Records what the person did with the notice: they put it off, or they accepted the new Terms. */
+const answerTermsNoticeAPI = async (
+  answer: 'later' | 'accept',
   version: string,
 ): Promise<void> => {
-  await api.post(`/api/v1/terms/notice/${event}`, { version });
+  await api.post(`/api/v1/terms/notice/${answer}`, { version });
 };
 
 const registerUserEmailPassAPI = (
@@ -184,7 +186,8 @@ export {
   getTermsStatusAPI,
   acceptTermsAPI,
   getTermsNoticeAPI,
-  reportTermsNoticeAPI,
+  markTermsNoticeShownAPI,
+  answerTermsNoticeAPI,
   registerUserEmailPassAPI,
   updateUserDataAPI,
   uploadAvatarAPI,

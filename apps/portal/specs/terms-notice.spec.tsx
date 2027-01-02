@@ -13,16 +13,24 @@ jest.mock('react-redux', () => ({
   useSelector: (pick: any) => pick({ auth: { user: mockUser.current } }),
 }));
 const mockLanguage = { current: 'en' };
+/** The strings of one locale; without them the keys are shown. */
+const mockStrings: { current: Record<string, string> | null } = {
+  current: null,
+};
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string, values?: { date: string }) =>
-      values ? `${key} ${values.date}` : key,
+    t: (key: string, values?: { date: string }) => {
+      const text = mockStrings.current?.[key.replace('page.termsNotice.', '')];
+      if (text) return text.replace('{{date}}', values?.date ?? '');
+      return [key, values?.date].filter(Boolean).join(' ');
+    },
     i18n: { language: mockLanguage.current },
   }),
 }));
 jest.mock('app/services/api/auth', () => ({
   getTermsNoticeAPI: jest.fn(),
-  reportTermsNoticeAPI: jest.fn(),
+  markTermsNoticeShownAPI: jest.fn(),
+  answerTermsNoticeAPI: jest.fn(),
 }));
 jest.mock(
   '../components/containers/dashboardLayout/Sidebar/Sidebar',
@@ -42,7 +50,11 @@ jest.mock('hooks/useCreateWorkspaceHandler', () => ({
   }),
 }));
 
-import { getTermsNoticeAPI, reportTermsNoticeAPI } from 'app/services/api/auth';
+import {
+  answerTermsNoticeAPI,
+  getTermsNoticeAPI,
+  markTermsNoticeShownAPI,
+} from 'app/services/api/auth';
 import DashboardLayout from '../components/containers/dashboardLayout/DashboardLayout';
 import TermsNotice from '../components/shared/TermsNotice';
 
@@ -52,7 +64,8 @@ const act: (callback: () => void | Promise<void>) => Promise<void> = (
 ).act;
 
 const getNotice = getTermsNoticeAPI as jest.Mock;
-const report = reportTermsNoticeAPI as jest.Mock;
+const markShown = markTermsNoticeShownAPI as jest.Mock;
+const answer = answerTermsNoticeAPI as jest.Mock;
 
 const notice = {
   version: '2.0.0',
@@ -61,18 +74,33 @@ const notice = {
   appliesFrom: '2030-03-02T23:30:00.000Z',
 };
 
+const loadStrings = (language: string): Record<string, string> =>
+  JSON.parse(
+    fs.readFileSync(
+      path.join(__dirname, '..', 'i18n', 'locales', `${language}.json`),
+      'utf8',
+    ),
+  ).page.termsNotice;
+
 let container: HTMLDivElement;
 let root: Root;
 let reportRatio: (ratio: number) => Promise<void>;
 
-const render = async (cache = new Map(), element = <TermsNotice />) => {
+/** With an answer in its cache, SWR decides in the next frame whether to ask again. */
+const nextFrame = () =>
+  act(async () => {
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+  });
+const render = async (element = <TermsNotice />) => {
   await act(async () => {
     root.render(
-      <SWRConfig value={{ provider: () => cache }}>{element}</SWRConfig>,
+      <SWRConfig value={{ provider: () => new Map() }}>{element}</SWRConfig>,
     );
   });
-  await act(async () => undefined);
+  await nextFrame();
 };
+/** Every page mounts its own layout, and the notice with it. */
+const openPage = (name: string) => render(<TermsNotice key={name} />);
 const byTestId = (id: string) =>
   container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const click = (id: string) => act(async () => byTestId(id)?.click());
@@ -85,8 +113,15 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockUser.current = { id: 'uid-1' };
   mockLanguage.current = 'en';
+  mockStrings.current = null;
   getNotice.mockResolvedValue(notice);
-  report.mockResolvedValue(undefined);
+  // First on the screen the day after it was read: the API answers the later day.
+  markShown.mockResolvedValue({
+    ...notice,
+    firstShownAt: '2030-02-01T08:00:00.000Z',
+    appliesFrom: '2030-03-03T08:00:00.000Z',
+  });
+  answer.mockResolvedValue(undefined);
   (globalThis as any).IntersectionObserver = class {
     constructor(callback: (entries: { intersectionRatio: number }[]) => void) {
       reportRatio = (intersectionRatio) =>
@@ -114,7 +149,7 @@ describe('TermsNotice', () => {
         <main>My images</main>
       </DashboardLayout>
     );
-    await render(new Map(), page);
+    await render(page);
     const main = container.querySelector('main');
     expect(main?.textContent).toBe('My images');
     expect(byTestId('terms-notice')?.nextElementSibling).toBe(main);
@@ -156,16 +191,22 @@ describe('TermsNotice', () => {
   it('reports the notice once it is on the screen, not before', async () => {
     await render();
     await reportRatio(0.1);
-    expect(report).not.toHaveBeenCalled();
+    expect(markShown).not.toHaveBeenCalled();
 
     await reportRatio(1);
-    expect(report).toHaveBeenCalledTimes(1);
-    expect(report).toHaveBeenCalledWith('shown', '2.0.0');
+    expect(markShown).toHaveBeenCalledTimes(1);
+    expect(markShown).toHaveBeenCalledWith('2.0.0');
+  });
+
+  it('then names the day that counts from the first showing', async () => {
+    await render();
+    await reportRatio(1);
+    expect(byTestId('terms-notice')?.textContent).toContain('March 3, 2030');
   });
 
   it('accepts the version on screen and goes away once that is stored', async () => {
     let stored: () => void = () => undefined;
-    report.mockReturnValue(new Promise<void>((resolve) => (stored = resolve)));
+    answer.mockReturnValue(new Promise<void>((resolve) => (stored = resolve)));
     await render();
 
     await click('terms-notice-accept');
@@ -173,20 +214,20 @@ describe('TermsNotice', () => {
     expect(byTestId('terms-notice-accept')?.textContent).toBe(
       'page.termsNotice.accepting',
     );
-    expect(report).toHaveBeenCalledTimes(1);
-    expect(report).toHaveBeenCalledWith('accept', '2.0.0');
+    expect(answer).toHaveBeenCalledTimes(1);
+    expect(answer).toHaveBeenCalledWith('accept', '2.0.0');
 
     await act(async () => stored());
     expect(byTestId('terms-notice')).toBeNull();
   });
 
   it('stays, and says so, when the acceptance was not stored', async () => {
-    report.mockRejectedValue(new Error('500'));
+    answer.mockRejectedValue(new Error('500'));
     await render();
 
     await click('terms-notice-accept');
 
-    expect(container.querySelector('[role="status"]')?.textContent).toBe(
+    expect(byTestId('terms-notice-failed')?.textContent).toBe(
       'page.termsNotice.failed',
     );
     expect(byTestId('terms-notice-accept')?.textContent).toBe(
@@ -200,24 +241,19 @@ describe('TermsNotice', () => {
     await click('terms-notice-later');
 
     expect(byTestId('terms-notice')).toBeNull();
-    expect(report).toHaveBeenCalledWith('later', '2.0.0');
+    expect(answer).toHaveBeenCalledWith('later', '2.0.0');
   });
 
   it('keeps the notice, and the answer, from one page to the next', async () => {
-    const cache = new Map();
-    await render(cache);
+    await openPage('images');
     await reportRatio(1);
-    await act(async () => root.unmount());
-    root = createRoot(container);
-    await render(cache);
+    await openPage('videos');
     await reportRatio(1);
     expect(byTestId('terms-notice')).not.toBeNull();
-    expect(report).toHaveBeenCalledTimes(1);
+    expect(markShown).toHaveBeenCalledTimes(1);
 
     await click('terms-notice-later');
-    await act(async () => root.unmount());
-    root = createRoot(container);
-    await render(cache);
+    await openPage('images');
     expect(byTestId('terms-notice')).toBeNull();
     expect(getNotice).toHaveBeenCalledTimes(1);
   });
