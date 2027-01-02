@@ -10,8 +10,10 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import type { Request } from 'express';
-import type { AcceptanceStatus } from 'terms-acceptance';
-import { TermsAcceptanceService } from '../terms/terms-acceptance.service';
+import {
+  TermsAcceptanceService,
+  type TermsStatus,
+} from '../terms/terms-acceptance.service';
 import { getClientIp } from './client-ip';
 import { User } from './decorators/user.decorator';
 import { TermsReacceptDto } from './dto/auth.dto';
@@ -38,7 +40,7 @@ export class TermsAccountController {
   status(
     @User() user: IRequestUser,
     @Query('locale') locale?: string,
-  ): Promise<AcceptanceStatus> {
+  ): Promise<TermsStatus> {
     return this.termsAcceptanceService.status(user.id, locale);
   }
 
@@ -50,7 +52,7 @@ export class TermsAccountController {
     @User() user: IRequestUser,
     @Body() body: TermsReacceptDto,
     @Req() request: Request,
-  ): Promise<AcceptanceStatus> {
+  ): Promise<TermsStatus> {
     return this.termsAcceptanceService.reaccept(user.id, body.documents, {
       ip: getClientIp(request),
       userAgent: request?.headers?.['user-agent'] ?? null,

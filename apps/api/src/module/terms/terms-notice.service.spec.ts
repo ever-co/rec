@@ -336,6 +336,19 @@ describe('TermsNoticeService', () => {
     expect(await services.notice.pending(UID)).toBeNull();
   });
 
+  it('is named in the status of the account only while it is announced', async () => {
+    const services = newServices();
+    await signUp(services);
+
+    expect(await services.acceptance.status(UID)).toMatchObject({
+      announced: true,
+    });
+    settings({ TERMS_UPDATE_NOTICE_DATE: '2030-02-01' });
+    expect(await services.acceptance.status(UID)).not.toHaveProperty(
+      'announced',
+    );
+  });
+
   describe('when the published corpus holds the new version', () => {
     const METHOD = 'terms-notice';
 
