@@ -365,6 +365,25 @@ describe('TermsNoticeService', () => {
       ]);
     });
 
+    it.each([
+      ['has not reached its date', { TERMS_UPDATE_NOTICE_DATE: '2030-02-04' }],
+      ['has a mistyped date', { TERMS_UPDATE_NOTICE_DATE: '2030-1-31' }],
+      ['has no address', { TERMS_UPDATE_NOTICE_URL: '' }],
+    ])('does not block the app while the notice %s', async (_case, setting) => {
+      const services = newServices();
+      await signUpWithOlderTerms(services, '0.9.0');
+      settings({
+        TERMS_UPDATE_NOTICE_VERSION: publishedTerms(services).version,
+        ...setting,
+      });
+
+      const status = await services.acceptance.status(UID);
+
+      expect(status.satisfied).toBe(true);
+      expect(status.blocking).toEqual([]);
+      expect(await services.notice.pending(UID)).toBeNull();
+    });
+
     it('still blocks an account without any acceptance on file', async () => {
       const services = newServices();
       settings({

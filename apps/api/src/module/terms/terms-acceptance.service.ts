@@ -19,7 +19,7 @@ import {
   corpus,
   getRequiredTermsDocuments,
 } from './terms-acceptance.corpus';
-import { announcedTerms } from './terms-notice.config';
+import { namedTermsVersion } from './terms-notice.config';
 
 /** One document a signup form says it displayed. */
 export interface ITermsAcceptanceClaim {
@@ -197,30 +197,31 @@ export class TermsAcceptanceService {
    * accepted (a sign-up whose record failed, or an account from before the
    * checkbox was real) or a material new version. `notices` are minor changes.
    *
-   * New Terms that the notice announces are in `notices`, even a material version:
-   * the person has 30 days to read them, and a blocking dialog would take those away.
+   * The Terms version named in the settings of the notice is in `notices`, even a
+   * material one: the person has 30 days to read it, and a blocking dialog would take
+   * those away. So it is before the notice starts too, and when a wrong setting keeps it off.
    */
   async status(uid: string, locale?: string): Promise<AcceptanceStatus> {
     const status = await this.recorder.status(
       uid,
       this.getRequiredDocuments(locale),
     );
-    const terms = announcedTerms();
-    if (!terms) return status;
+    const noticeVersion = namedTermsVersion();
+    if (!noticeVersion) return status;
 
-    const isAnnounced = (doc: PendingDocument) =>
+    const isForNotice = (doc: PendingDocument) =>
       doc.documentId === TERMS_OF_SERVICE_ID &&
-      doc.requiredVersion === terms.version &&
+      doc.requiredVersion === noticeVersion &&
       doc.reason === 'material-change';
-    const blocking = status.blocking.filter((doc) => !isAnnounced(doc));
-    const announced = status.blocking
-      .filter(isAnnounced)
+    const blocking = status.blocking.filter((doc) => !isForNotice(doc));
+    const forNotice = status.blocking
+      .filter(isForNotice)
       .map((doc) => ({ ...doc, blocking: false }));
     return {
       ...status,
       satisfied: blocking.length === 0,
       blocking,
-      notices: [...status.notices, ...announced],
+      notices: [...status.notices, ...forNotice],
     };
   }
 

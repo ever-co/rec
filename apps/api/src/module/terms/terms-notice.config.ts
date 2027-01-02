@@ -71,6 +71,17 @@ export function readTermsNoticeSettings(env: Environment = process.env): {
   return { config: { version, publishedAt, url }, invalid: [] };
 }
 
+/**
+ * The version the operator names, whatever the other two settings say: a date that has not come, or is mistyped, must
+ * not cost people their 30 days. Null when no valid version is set.
+ */
+export function namedTermsVersion(
+  env: Environment = process.env,
+): string | null {
+  const version = read(env, VERSION);
+  return VERSION_FORMAT.test(version) ? version : null;
+}
+
 /** What is announced right now: null while the notice is off or its date has not come. */
 export function announcedTerms(now = new Date()): TermsNoticeConfig | null {
   const { config } = readTermsNoticeSettings();
