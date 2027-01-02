@@ -45,6 +45,7 @@ describe('the settings of the notice about new Terms', () => {
     ['TERMS_UPDATE_NOTICE_VERSION', 'latest'],
     ['TERMS_UPDATE_NOTICE_VERSION', 'v2.0.0'],
     ['TERMS_UPDATE_NOTICE_VERSION', '2.0'],
+    ['TERMS_UPDATE_NOTICE_VERSION', '02.0.0'],
     ['TERMS_UPDATE_NOTICE_VERSION', `2.0.${'1'.repeat(61)}`],
     ['TERMS_UPDATE_NOTICE_DATE', '31.01.2030'],
     ['TERMS_UPDATE_NOTICE_DATE', '2030-02-31'],

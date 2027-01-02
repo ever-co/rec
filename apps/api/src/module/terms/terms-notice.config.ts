@@ -18,7 +18,7 @@ const DATE = 'TERMS_UPDATE_NOTICE_DATE';
 const URL_SETTING = 'TERMS_UPDATE_NOTICE_URL';
 
 /** In full, as the published documents write it: the two are compared as they are. */
-const VERSION_FORMAT = /^\d{1,5}\.\d{1,5}\.\d{1,5}$/;
+const VERSION_FORMAT = /^(0|[1-9]\d{0,4})(\.(0|[1-9]\d{0,4})){2}$/;
 
 type Environment = Record<string, string | undefined>;
 
