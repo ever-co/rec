@@ -9,6 +9,7 @@ import {
   markTermsNoticeShownAPI,
 } from 'app/services/api/auth';
 import { Button } from 'components/ui/button';
+import { useTermsAnnounced } from 'hooks/useTermsAnnounced';
 import { activeLanguage } from 'i18n/direction';
 
 /** The share of the title that has to be on the screen for the notice to count as shown. */
@@ -149,11 +150,12 @@ const TermsNotice: FC = () => {
   const userId: string | undefined = useSelector(
     (state: RootStateOrAny) => state.auth?.user?.id,
   );
+  const { isAnnounced } = useTermsAnnounced(userId);
   // Every page mounts its own layout: the cache keeps the notice in place from one page to the next. After an hour
   // the next page, or coming back to the tab, asks again: "Later" is over after a few days, and the person may have
   // answered on another device.
   const { data: notice, mutate } = useSWR(
-    userId ? ['terms-notice', userId] : null,
+    isAnnounced ? ['terms-notice', userId] : null,
     () => getTermsNoticeAPI(),
     { dedupingInterval: ONE_HOUR_MS, shouldRetryOnError: false },
   );

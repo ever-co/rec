@@ -72,4 +72,6 @@ export interface ITermsStatus {
   blocking: ITermsPendingDocument[];
   notices: ITermsPendingDocument[];
   current: string[];
+  /** Only there while new Terms are announced. */
+  announced?: boolean;
 }

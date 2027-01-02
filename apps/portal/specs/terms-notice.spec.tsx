@@ -92,11 +92,12 @@ const nextFrame = () =>
   act(async () => {
     await new Promise((resolve) => requestAnimationFrame(resolve));
   });
+/** What the status of each user said, before the notice is on the page. */
+let announced: Record<string, boolean>;
 const render = async (element = <TermsNotice />) => {
+  const swr = { provider: () => new Map(), fallback: announced };
   await act(async () => {
-    root.render(
-      <SWRConfig value={{ provider: () => new Map() }}>{element}</SWRConfig>,
-    );
+    root.render(<SWRConfig value={swr}>{element}</SWRConfig>);
   });
   await nextFrame();
 };
@@ -139,6 +140,7 @@ beforeEach(() => {
   mockUser.current = { id: 'uid-1' };
   mockLanguage.current = 'en';
   mockStrings.current = null;
+  announced = { 'terms-announced:uid-1': true, 'terms-announced:uid-2': true };
   getNotice.mockResolvedValue(notice);
   // First on the screen the day after it was read: the API answers the later day.
   markShown.mockResolvedValue({
@@ -202,6 +204,16 @@ describe('TermsNotice', () => {
     mockUser.current = null;
     await render();
     expect(getNotice).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['nothing is announced', { 'terms-announced:uid-1': false }],
+    ['the status is not known', {}],
+  ])('asks nothing while %s', async (_case, status) => {
+    announced = status;
+    await render();
+    expect(getNotice).not.toHaveBeenCalled();
+    expect(container.textContent).toBe('');
   });
 
   it('names the day the new Terms apply, and links to them', async () => {
