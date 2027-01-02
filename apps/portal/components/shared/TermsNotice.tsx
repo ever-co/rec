@@ -14,6 +14,8 @@ import { activeLanguage } from 'i18n/direction';
 /** The share of the title that has to be on the screen for the notice to count as shown. */
 const SHOWN_RATIO = 0.5;
 
+const ONE_HOUR_MS = 60 * 60 * 1000;
+
 interface ITermsNoticeBandProps {
   notice: ITermsNotice;
   onChange: (notice: ITermsNotice | null) => void;
@@ -139,16 +141,13 @@ const TermsNotice: FC = () => {
   const userId: string | undefined = useSelector(
     (state: RootStateOrAny) => state.auth?.user?.id,
   );
-  // Every page mounts its own layout: the cache keeps the notice in place from one page to the next.
+  // Every page mounts its own layout: the cache keeps the notice in place from one page to the next. A tab that
+  // stays open asks again after an hour: "Later" is over after a few days, and the person may have answered on
+  // another device.
   const { data: notice, mutate } = useSWR(
     userId ? ['terms-notice', userId] : null,
     () => getTermsNoticeAPI(),
-    {
-      revalidateIfStale: false,
-      revalidateOnFocus: false,
-      revalidateOnReconnect: false,
-      shouldRetryOnError: false,
-    },
+    { dedupingInterval: ONE_HOUR_MS, shouldRetryOnError: false },
   );
   const setNotice = useCallback(
     (next: ITermsNotice | null) => {

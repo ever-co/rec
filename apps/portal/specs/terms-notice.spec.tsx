@@ -257,6 +257,19 @@ describe('TermsNotice', () => {
     expect(byTestId('terms-notice')).toBeNull();
     expect(getNotice).toHaveBeenCalledTimes(1);
   });
+
+  it('asks again on the next page once an hour has passed', async () => {
+    const timers = jest.spyOn(globalThis, 'setTimeout');
+    await openPage('images');
+    const hour = timers.mock.calls.find(([, delay]) => delay === 3_600_000);
+    timers.mockRestore();
+    await click('terms-notice-later');
+    (hour?.[0] as () => void)();
+
+    await openPage('videos');
+    expect(getNotice).toHaveBeenCalledTimes(2);
+    expect(byTestId('terms-notice')).not.toBeNull();
+  });
 });
 
 describe.each(languages.map(({ code }) => code))(
