@@ -3,6 +3,7 @@ import { IUser } from 'app/interfaces/IUserData';
 import {
   ITermsAcceptanceClaim,
   ITermsAcceptanceDocument,
+  ITermsNotice,
   ITermsStatus,
 } from 'app/interfaces/ITermsAcceptance';
 import api from './api';
@@ -50,6 +51,22 @@ const acceptTermsAPI = (
   return api
     .post('/api/v1/terms/accept', { documents })
     .then((response: any) => response as unknown as ITermsStatus);
+};
+
+/** The notice about new Terms for the signed-in user; null when there is nothing to show. */
+const getTermsNoticeAPI = async (): Promise<ITermsNotice | null> => {
+  const response: any = await api.get('/api/v1/terms/notice');
+  return response?.notice ?? null;
+};
+
+/** What the person did with the notice: it came on their screen, they put it off, or they accepted. */
+type TermsNoticeEvent = 'shown' | 'later' | 'accept';
+
+const reportTermsNoticeAPI = async (
+  event: TermsNoticeEvent,
+  version: string,
+): Promise<void> => {
+  await api.post(`/api/v1/terms/notice/${event}`, { version });
 };
 
 const registerUserEmailPassAPI = (
@@ -166,6 +183,8 @@ export {
   getRequiredTermsAPI,
   getTermsStatusAPI,
   acceptTermsAPI,
+  getTermsNoticeAPI,
+  reportTermsNoticeAPI,
   registerUserEmailPassAPI,
   updateUserDataAPI,
   uploadAvatarAPI,
