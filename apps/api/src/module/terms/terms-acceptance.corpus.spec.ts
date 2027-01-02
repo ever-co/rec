@@ -1,8 +1,8 @@
 /**
- * The sign-up form must ask for the texts https://rec.so publishes (tos 1.2.0 since 2026-10-05). With
+ * The sign-up form must ask for the texts https://rec.so publishes (tos 1.10.0 since 2027-01-01). With
  * `@ever-co/legal` 0.1.2 it asked for tos 1.0.2, so every acceptance pointed at a text the site no longer showed.
  *
- * People who accepted tos 1.0.2 before the bump must not be blocked: 1.0.2 -> 1.2.0 is a minor change (the corpus
+ * People who accepted tos 1.0.2 before the bump must not be blocked: 1.0.2 -> 1.10.0 is a minor change (the corpus
  * declares no history, so semver decides), which `status()` reports as a notice.
  */
 import { evaluateAcceptance } from 'terms-acceptance';
@@ -17,15 +17,15 @@ describe('Ever Rec terms corpus', () => {
       'privacy:ever-rec',
       'tos:ever-rec',
     ]);
-    expect(byId['tos:ever-rec'].version).toBe('1.2.0');
-    expect(byId['privacy:ever-rec'].version).toBe('1.0.2');
+    expect(byId['tos:ever-rec'].version).toBe('1.10.0');
+    expect(byId['privacy:ever-rec'].version).toBe('1.1.0');
     for (const doc of required) {
       expect(doc.sha256).toMatch(/^[0-9a-f]{64}$/);
       expect(doc.locale).toBe('en');
     }
   });
 
-  it('gives someone who accepted tos 1.0.2 a notice for 1.2.0, not a block', () => {
+  it('gives someone who accepted tos 1.0.2 a notice for 1.10.0, not a block', () => {
     const accepted = [
       {
         documentId: 'tos:ever-rec',
@@ -52,7 +52,7 @@ describe('Ever Rec terms corpus', () => {
   });
 
   it('falls back to the English texts for a locale with no translation (fr)', () => {
-    // @ever-co/legal 0.8.0 publishes the Ever Rec documents in English only.
+    // @ever-co/legal 0.11.0 publishes the Ever Rec documents in English only.
     const french = getRequiredTermsDocuments('fr');
 
     expect(
