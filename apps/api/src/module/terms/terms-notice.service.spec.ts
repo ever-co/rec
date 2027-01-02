@@ -38,11 +38,22 @@ class FakeFirestore {
     };
   }
 
-  async runTransaction(work: (transaction: any) => Promise<any>) {
-    return work({
-      get: (document: any) => document.get(),
-      set: (document: any, row: any) => this.rows.set(document.key, row),
+  /** Like Firestore: runs the work again when a document it read was written in the meantime. */
+  async runTransaction(work: (transaction: any) => Promise<any>): Promise<any> {
+    const read = new Map<string, any>();
+    const written = new Map<string, any>();
+    const result = await work({
+      get: (document: any) => {
+        read.set(document.key, this.rows.get(document.key));
+        return document.get();
+      },
+      set: (document: any, row: any) => written.set(document.key, row),
     });
+
+    const isStale = [...read].some(([key, row]) => this.rows.get(key) !== row);
+    if (isStale) return this.runTransaction(work);
+    written.forEach((row, key) => this.rows.set(key, row));
+    return result;
   }
 }
 
@@ -236,6 +247,25 @@ describe('TermsNoticeService', () => {
       ],
     ]);
     expect(await services.notice.pending(UID)).toBeNull();
+  });
+
+  it('loses nothing when two devices answer at the same moment', async () => {
+    const services = newServices();
+    await signUp(services);
+
+    await Promise.all([
+      services.notice.markShown(UID, NEW_VERSION),
+      services.notice.hide(UID, NEW_VERSION),
+      services.notice.accept(UID, NEW_VERSION, {}),
+    ]);
+
+    expect([...services.firestore.rows.values()]).toEqual([
+      expect.objectContaining({
+        firstShownAt: START.toISOString(),
+        acceptedAt: START.toISOString(),
+        hiddenUntil: '2030-02-03T09:00:00.000Z',
+      }),
+    ]);
   });
 
   it('keeps one person apart from another', async () => {

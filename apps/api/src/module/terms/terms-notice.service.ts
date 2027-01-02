@@ -191,7 +191,7 @@ export class TermsNoticeService {
   }
 
   /** In a transaction, so that two tabs cannot both be the first. */
-  private async write(
+  private write(
     uid: string,
     terms: TermsNoticeConfig,
     change: (current: TermsNoticeRow) => TermsNoticeRow,
