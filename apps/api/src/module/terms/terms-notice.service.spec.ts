@@ -24,6 +24,7 @@ import {
 const UID = 'uid-1';
 const DAY = 24 * 60 * 60 * 1000;
 const START = new Date('2030-01-31T09:00:00.000Z');
+const BEFORE_THE_NEW_TERMS = new Date('2030-01-30T23:59:59.999Z');
 const NEW_VERSION = '99.0.0';
 
 class FakeFirestore {
@@ -78,10 +79,16 @@ const newServices = () => {
 type Services = ReturnType<typeof newServices>;
 
 /** An account as sign-up leaves it: it accepted the documents that were required then. */
-const signUp = ({ acceptance }: Services, uid = UID) =>
-  acceptance.record(uid, acceptance.getRequiredDocuments('en'), {
-    method: 'signup-checkbox',
-  });
+const signUp = async (
+  { acceptance }: Services,
+  { uid = UID, at = BEFORE_THE_NEW_TERMS } = {},
+) => {
+  const now = Date.now();
+  jest.setSystemTime(at);
+  const documents = acceptance.getRequiredDocuments('en');
+  await acceptance.recordAtSignUp(uid, documents, {}, 'email');
+  jest.setSystemTime(now);
+};
 
 const publishedTerms = ({ acceptance }: Services) =>
   acceptance
@@ -93,14 +100,17 @@ const signUpWithOlderTerms = async (services: Services, version: string) => {
   for (const doc of services.acceptance.getRequiredDocuments('en')) {
     const isTerms = doc.documentId === 'tos:ever-rec';
     await services.adapter.put(
-      buildRecord({
-        documentId: doc.documentId,
-        version: isTerms ? version : doc.version,
-        sha256: doc.sha256,
-        locale: 'en',
-        subjectId: UID,
-        method: 'signup-checkbox',
-      }),
+      buildRecord(
+        {
+          documentId: doc.documentId,
+          version: isTerms ? version : doc.version,
+          sha256: doc.sha256,
+          locale: 'en',
+          subjectId: UID,
+          method: 'signup-checkbox',
+        },
+        { now: () => BEFORE_THE_NEW_TERMS },
+      ),
     );
   }
 };
@@ -278,7 +288,7 @@ describe('TermsNoticeService', () => {
   it('keeps one person apart from another', async () => {
     const services = newServices();
     await signUp(services);
-    await signUp(services, 'uid-2');
+    await signUp(services, { uid: 'uid-2' });
     await services.notice.accept(UID, NEW_VERSION, {});
 
     expect(await services.notice.pending('uid-2')).not.toBeNull();
@@ -299,6 +309,25 @@ describe('TermsNoticeService', () => {
     await signUp(services);
 
     expect(await services.notice.pending(UID)).toBeNull();
+  });
+
+  it('shows nothing to an account that signed up once the new Terms were published', async () => {
+    const services = newServices();
+    await signUp(services, { at: new Date('2030-01-31T00:00:00.000Z') });
+    passDays(14);
+
+    expect(await services.notice.pending(UID)).toBeNull();
+  });
+
+  it('shows the notice to an older account that accepted the earlier Terms only now', async () => {
+    const services = newServices();
+    await services.acceptance.reaccept(
+      UID,
+      services.acceptance.getRequiredDocuments('en'),
+      {},
+    );
+
+    expect(await services.notice.pending(UID)).not.toBeNull();
   });
 
   it('waits while the blocking dialog asks for documents', async () => {

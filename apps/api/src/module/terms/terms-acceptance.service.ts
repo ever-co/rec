@@ -21,6 +21,9 @@ import {
 } from './terms-acceptance.corpus';
 import { namedTermsVersion } from './terms-notice.config';
 
+/** How a record says that the person accepted while signing up. */
+export const SIGN_UP_METHOD: AcceptanceMethod = 'signup-checkbox';
+
 /** One document a signup form says it displayed. */
 export interface ITermsAcceptanceClaim {
   documentId: string;
@@ -169,7 +172,7 @@ export class TermsAcceptanceService {
     flow: 'email' | 'ever-id',
   ): Promise<boolean> {
     try {
-      await this.record(uid, claims, { method: 'signup-checkbox', ...context });
+      await this.record(uid, claims, { method: SIGN_UP_METHOD, ...context });
       return true;
     } catch (error) {
       this.reportUnrecorded(uid, flow, error);

@@ -5,9 +5,16 @@ import {
   Logger,
 } from '@nestjs/common';
 import * as admin from 'firebase-admin';
-import { compareVersions, sha256Hex } from 'terms-acceptance';
+import {
+  compareVersions,
+  sha256Hex,
+  type AcceptanceRecord,
+} from 'terms-acceptance';
 import { FIREBASE_ADMIN } from '../firebase/firebase.constants';
-import { TermsAcceptanceService } from './terms-acceptance.service';
+import {
+  SIGN_UP_METHOD,
+  TermsAcceptanceService,
+} from './terms-acceptance.service';
 import { TERMS_OF_SERVICE_ID } from './terms-acceptance.corpus';
 import {
   TERMS_NOTICE_DAYS,
@@ -89,7 +96,7 @@ export class TermsNoticeService {
     // The blocking dialog is open then: it asks for the documents first, and the notice comes after it.
     const status = await this.termsAcceptanceService.status(uid);
     if (status.blocking.length) return null;
-    if (await this.acceptedElsewhere(uid, terms)) return null;
+    if (await this.isUnderNewTerms(uid, terms)) return null;
 
     return this.toNotice(terms, row);
   }
@@ -146,17 +153,25 @@ export class TermsNoticeService {
     return row.acceptedAt !== null || isHidden || isInForce;
   }
 
-  /** An account that signed up with this version, or a later one, has nothing to be told. */
-  private async acceptedElsewhere(
+  /**
+   * Whether the new Terms apply to this account already: it accepted them, or a later version, or it signed up once
+   * they were published. The record of a sign-up names the version of the package, which an operator who announces
+   * other Terms does not publish, so for a sign-up the moment counts as well.
+   */
+  private async isUnderNewTerms(
     uid: string,
-    { version }: TermsNoticeConfig,
+    { version, publishedAt }: TermsNoticeConfig,
   ): Promise<boolean> {
+    const hasNewVersion = (record: AcceptanceRecord) =>
+      compareVersions(record.version, version) >= 0;
+    const isLaterSignUp = (record: AcceptanceRecord) =>
+      record.method === SIGN_UP_METHOD &&
+      new Date(record.acceptedAt) >= publishedAt;
+
     const records = await this.termsAcceptanceService.history(uid);
-    return records.some(
-      (record) =>
-        record.documentId === TERMS_OF_SERVICE_ID &&
-        compareVersions(record.version, version) >= 0,
-    );
+    return records
+      .filter(({ documentId }) => documentId === TERMS_OF_SERVICE_ID)
+      .some((record) => hasNewVersion(record) || isLaterSignUp(record));
   }
 
   /** The announced Terms, if they are the version the person was shown: a tab left open may hold an older one. */
