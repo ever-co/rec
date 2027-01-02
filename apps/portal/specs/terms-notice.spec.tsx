@@ -85,6 +85,7 @@ const loadStrings = (language: string): Record<string, string> =>
 let container: HTMLDivElement;
 let root: Root;
 let reportRatio: (ratio: number) => Promise<void>;
+let timers: jest.SpyInstance;
 
 /** With an answer in its cache, SWR decides in the next frame whether to ask again. */
 const nextFrame = () =>
@@ -104,6 +105,30 @@ const openPage = (name: string) => render(<TermsNotice key={name} />);
 const byTestId = (id: string) =>
   container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const click = (id: string) => act(async () => byTestId(id)?.click());
+
+/** An answer counts for an hour: this ends the hour of the first one. */
+const endHour = () => {
+  const hour = timers.mock.calls.find(([, delay]) => delay === 3_600_000);
+  (hour?.[0] as () => void)();
+};
+/** SWR looks at the focus at most every five seconds. */
+const comeBackToTab = async (secondsLater: number) => {
+  const time = Date.now() + secondsLater * 1000;
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(time);
+  await act(async () => {
+    window.dispatchEvent(new Event('focus'));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  clock.mockRestore();
+};
+/** The API takes its time to answer that the notice was shown. Returns the function that answers. */
+const holdShownAnswer = () => {
+  let answerShown: () => void = () => undefined;
+  markShown.mockReturnValue(
+    new Promise((resolve) => (answerShown = () => resolve(notice))),
+  );
+  return () => act(async () => answerShown());
+};
 
 beforeAll(() => {
   (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -135,11 +160,13 @@ beforeEach(() => {
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
+  timers = jest.spyOn(globalThis, 'setTimeout');
 });
 
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
+  timers.mockRestore();
 });
 
 describe('TermsNotice', () => {
@@ -259,17 +286,42 @@ describe('TermsNotice', () => {
   });
 
   it('stays away when the first showing is answered after "Later"', async () => {
-    let answerShown: () => void = () => undefined;
-    markShown.mockReturnValue(
-      new Promise((resolve) => (answerShown = () => resolve(notice))),
-    );
+    const answerShown = holdShownAnswer();
     await render();
     await reportRatio(1);
 
     await click('terms-notice-later');
-    await act(async () => answerShown());
+    await answerShown();
 
     expect(byTestId('terms-notice')).toBeNull();
+  });
+
+  it('does not show one user the answer meant for another', async () => {
+    const answerShown = holdShownAnswer();
+    await render();
+    await reportRatio(1);
+
+    getNotice.mockResolvedValue(null);
+    mockUser.current = { id: 'uid-2' };
+    await render();
+    await answerShown();
+
+    expect(getNotice).toHaveBeenCalledTimes(2);
+    expect(byTestId('terms-notice')).toBeNull();
+  });
+
+  it('does not go back to an older version with a late answer', async () => {
+    const answerShown = holdShownAnswer();
+    await render();
+    await reportRatio(1);
+
+    const url = 'https://example.com/terms/3';
+    getNotice.mockResolvedValue({ ...notice, version: '3.0.0', url });
+    endHour();
+    await comeBackToTab(10);
+    await answerShown();
+
+    expect(container.querySelector('a')?.href).toBe(url);
   });
 
   it('keeps the notice, and the answer, from one page to the next', async () => {
@@ -287,14 +339,23 @@ describe('TermsNotice', () => {
   });
 
   it('asks again on the next page once an hour has passed', async () => {
-    const timers = jest.spyOn(globalThis, 'setTimeout');
     await openPage('images');
-    const hour = timers.mock.calls.find(([, delay]) => delay === 3_600_000);
-    timers.mockRestore();
     await click('terms-notice-later');
-    (hour?.[0] as () => void)();
+    endHour();
 
     await openPage('videos');
+    expect(getNotice).toHaveBeenCalledTimes(2);
+    expect(byTestId('terms-notice')).not.toBeNull();
+  });
+
+  it('asks again in an open tab that is used again after an hour', async () => {
+    await render();
+    await click('terms-notice-later');
+    await comeBackToTab(10);
+    expect(getNotice).toHaveBeenCalledTimes(1);
+
+    endHour();
+    await comeBackToTab(20);
     expect(getNotice).toHaveBeenCalledTimes(2);
     expect(byTestId('terms-notice')).not.toBeNull();
   });
