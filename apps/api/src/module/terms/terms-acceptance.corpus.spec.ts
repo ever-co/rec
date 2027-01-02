@@ -2,8 +2,8 @@
  * The sign-up form must ask for the texts https://rec.so publishes (tos 1.10.0 since 2027-01-01). With
  * `@ever-co/legal` 0.1.2 it asked for tos 1.0.2, so every acceptance pointed at a text the site no longer showed.
  *
- * People who accepted tos 1.0.2 before the bump must not be blocked: 1.0.2 -> 1.10.0 is a minor change (the corpus
- * declares no history, so semver decides), which `status()` reports as a notice.
+ * People who accepted tos 1.0.2 and privacy 1.0.2 before the bump must not be blocked: 1.10.0 and 1.1.0 are minor
+ * changes (the corpus declares no history, so semver decides), which `status()` reports as notices.
  */
 import { evaluateAcceptance } from 'terms-acceptance';
 import { getRequiredTermsDocuments } from './terms-acceptance.corpus';
@@ -25,7 +25,7 @@ describe('Ever Rec terms corpus', () => {
     }
   });
 
-  it('gives someone who accepted tos 1.0.2 a notice for 1.10.0, not a block', () => {
+  it('gives someone who accepted both documents at 1.0.2 a notice for each, not a block', () => {
     const accepted = [
       {
         documentId: 'tos:ever-rec',
@@ -36,7 +36,7 @@ describe('Ever Rec terms corpus', () => {
       {
         documentId: 'privacy:ever-rec',
         version: '1.0.2',
-        sha256: byId['privacy:ever-rec'].sha256,
+        sha256: 'a'.repeat(64),
         acceptedAt: '2026-11-26T09:53:10.000Z',
       },
     ];
@@ -47,8 +47,8 @@ describe('Ever Rec terms corpus', () => {
     expect(status.blocking).toEqual([]);
     expect(
       status.notices.map((doc) => `${doc.documentId}:${doc.reason}`),
-    ).toEqual(['tos:ever-rec:minor-change']);
-    expect(status.current).toEqual(['privacy:ever-rec']);
+    ).toEqual(['tos:ever-rec:minor-change', 'privacy:ever-rec:minor-change']);
+    expect(status.current).toEqual([]);
   });
 
   it('falls back to the English texts for a locale with no translation (fr)', () => {
