@@ -258,6 +258,20 @@ describe('TermsNotice', () => {
     expect(answer).toHaveBeenCalledWith('later', '2.0.0');
   });
 
+  it('stays away when the first showing is answered after "Later"', async () => {
+    let answerShown: () => void = () => undefined;
+    markShown.mockReturnValue(
+      new Promise((resolve) => (answerShown = () => resolve(notice))),
+    );
+    await render();
+    await reportRatio(1);
+
+    await click('terms-notice-later');
+    await act(async () => answerShown());
+
+    expect(byTestId('terms-notice')).toBeNull();
+  });
+
   it('keeps the notice, and the answer, from one page to the next', async () => {
     await openPage('images');
     await reportRatio(1);

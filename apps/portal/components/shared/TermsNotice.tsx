@@ -31,6 +31,7 @@ const TermsNoticeBand: FC<ITermsNoticeBandProps> = ({ notice, onChange }) => {
   useEffect(() => {
     if (!title.current || !isNew) return;
 
+    let isGone = false;
     // The browser reports nothing for a tab in the background, so a notice nobody could see does not count.
     const observer = new IntersectionObserver(
       (entries) => {
@@ -42,13 +43,19 @@ const TermsNoticeBand: FC<ITermsNoticeBandProps> = ({ notice, onChange }) => {
         // The 30 days start now, so the API answers the day that counts.
         // If this is lost, the next page that shows the notice reports it again.
         markTermsNoticeShownAPI(version)
-          .then(onChange)
+          .then((shown) => {
+            // A late answer must not bring back a notice that was put off or accepted.
+            if (!isGone) onChange(shown);
+          })
           .catch(() => undefined);
       },
       { threshold: SHOWN_RATIO },
     );
     observer.observe(title.current);
-    return () => observer.disconnect();
+    return () => {
+      isGone = true;
+      observer.disconnect();
+    };
   }, [isNew, version, onChange]);
 
   const accept = async () => {
@@ -159,7 +166,9 @@ const TermsNotice: FC = () => {
   // Always in the page, so that a screen reader hears the notice, or an error, when it appears.
   return (
     <div aria-live="polite" className="tw-shrink-0">
-      {notice && <TermsNoticeBand notice={notice} onChange={setNotice} />}
+      {notice && (
+        <TermsNoticeBand key={userId} notice={notice} onChange={setNotice} />
+      )}
     </div>
   );
 };
