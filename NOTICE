@@ -7,6 +7,8 @@ Versions released before 1 January 2027 were published under the GNU Affero Gene
 
 Files and folders that state their own license (for example fonts, icons and code from other projects) keep it.
 
+The desktop app under apps/desktop is a separate repository (a Git submodule). It is under the license that its own LICENSE file states at the commit this repository points to.
+
 The font files under apps/api/public/fonts/ come from other projects. They are not part of this license grant; each keeps the terms of its source (most of them are under the SIL Open Font License or the Apache License, with the license file next to them).
 
 The video tool ffmpeg, which the software gets through the ffmpeg-static package and runs as a separate program, is not part of this license grant. The ffmpeg-static package is under the GNU General Public License, version 3 or later, and each ffmpeg binary keeps the license of its own build.
