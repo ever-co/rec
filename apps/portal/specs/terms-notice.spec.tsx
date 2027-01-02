@@ -368,6 +368,21 @@ describe('TermsNotice', () => {
     expect(byTestId('terms-notice')).toBeNull();
   });
 
+  it('leaves the notice of one user alone when another one accepted late', async () => {
+    let stored: () => void = () => undefined;
+    answer.mockReturnValue(new Promise<void>((resolve) => (stored = resolve)));
+    await render();
+    await click('terms-notice-accept');
+
+    mockUser.current = { id: 'uid-2' };
+    await render();
+    byTestId('terms-notice-later')?.focus();
+    await act(async () => stored());
+
+    expect(byTestId('terms-notice')).not.toBeNull();
+    expect(document.activeElement).toBe(byTestId('terms-notice-later'));
+  });
+
   it('does not go back to an older version with a late answer', async () => {
     const answerShown = holdShownAnswer();
     await render();

@@ -1,7 +1,7 @@
 import { FC, useCallback, useEffect, useRef, useState } from 'react';
 import { RootStateOrAny, useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
-import useSWR from 'swr';
+import useSWR, { useSWRConfig } from 'swr';
 import { ITermsNotice } from 'app/interfaces/ITermsAcceptance';
 import {
   answerTermsNoticeAPI,
@@ -150,6 +150,8 @@ const keepFocusAt = (region: HTMLElement | null) => {
   region?.focus({ preventScroll: true });
 };
 
+const noticeKey = (userId: string | undefined) => ['terms-notice', userId];
+
 /**
  * Tells an account about new Terms of Service, above the page, with a link and a button to accept them.
  *
@@ -165,16 +167,18 @@ const TermsNotice: FC = () => {
   // Every page mounts its own layout: the cache keeps the notice in place from one page to the next. After an hour
   // the next page, or coming back to the tab, asks again: "Later" is over after a few days, and the person may have
   // answered on another device.
-  const { data: notice, mutate } = useSWR(
-    isAnnounced ? ['terms-notice', userId] : null,
+  const { data: notice } = useSWR(
+    isAnnounced ? noticeKey(userId) : null,
     () => getTermsNoticeAPI(),
     { dedupingInterval: ONE_HOUR_MS, shouldRetryOnError: false },
   );
+  const { mutate } = useSWRConfig();
+  // An answer can come after somebody else signed in: it belongs to the person whose notice it was.
   const setNotice = useCallback(
     (next: ITermsNotice | null) => {
-      mutate(next, false);
+      mutate(noticeKey(userId), next, false);
     },
-    [mutate],
+    [mutate, userId],
   );
 
   const shownTo = useRef<string>();
