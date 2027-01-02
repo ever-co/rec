@@ -174,6 +174,10 @@ const config = {
           to: 'images',
         },
         {
+          from: './src/content/popup/assets/fonts/Roboto-LICENSE.txt',
+          to: 'fonts/Roboto-LICENSE.txt',
+        },
+        {
           from: './src/content/popup/popup.html',
           to: 'popup/popup.html',
           transform: transformHtml,
