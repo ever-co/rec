@@ -1,4 +1,4 @@
-/*
+/*!
  * This component is a changed copy of react-slidedown (https://www.npmjs.com/package/react-slidedown).
  *
  * The MIT License (MIT)
