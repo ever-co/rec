@@ -663,6 +663,15 @@
       "saving": "Enregistrement des captures",
       "savingHint": "Format de fichier, dossier de téléchargement et liens Google Drive pour l'extension de navigateur",
       "savingPreferences": "Enregistrement Préférences"
+    },
+    "termsNotice": {
+      "title": "Nos Conditions générales d'utilisation ont changé",
+      "inForce": "Vos Conditions actuelles restent en vigueur jusqu'à ce que vous acceptiez les nouvelles, ou jusqu'au {{date}}.",
+      "read": "Lire les nouvelles Conditions",
+      "accept": "Accepter",
+      "accepting": "Acceptation…",
+      "later": "Plus tard",
+      "failed": "Nous n'avons pas pu enregistrer votre acceptation. Veuillez réessayer."
     }
   },
   "modals": {

@@ -663,6 +663,15 @@
       "saving": "Screenshots opslaan",
       "savingHint": "Bestandsindeling, downloadmap en Google Drive-links voor de browserextensie",
       "savingPreferences": "Opslaan Voorkeuren"
+    },
+    "termsNotice": {
+      "title": "Onze Algemene Voorwaarden zijn gewijzigd",
+      "inForce": "Uw huidige voorwaarden blijven van kracht totdat u de nieuwe accepteert, of tot {{date}}.",
+      "read": "Lees de nieuwe voorwaarden",
+      "accept": "Accepteren",
+      "accepting": "Bezig met accepteren…",
+      "later": "Later",
+      "failed": "We konden uw acceptatie niet vastleggen. Probeer het opnieuw."
     }
   },
   "modals": {

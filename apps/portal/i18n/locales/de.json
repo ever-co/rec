@@ -663,6 +663,15 @@
       "saving": "Screenshots speichern",
       "savingHint": "Dateiformat, Download-Ordner und Google-Drive-Links für die Browsererweiterung",
       "savingPreferences": "Speichern Einstellungen"
+    },
+    "termsNotice": {
+      "title": "Unsere Allgemeinen Geschäftsbedingungen haben sich geändert",
+      "inForce": "Ihre bisherigen Bedingungen gelten, bis Sie die neuen annehmen, oder bis zum {{date}}.",
+      "read": "Neue Bedingungen lesen",
+      "accept": "Annehmen",
+      "accepting": "Wird angenommen …",
+      "later": "Später",
+      "failed": "Ihre Annahme konnte nicht gespeichert werden. Bitte versuchen Sie es erneut."
     }
   },
   "modals": {

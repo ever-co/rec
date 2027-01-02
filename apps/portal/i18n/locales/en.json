@@ -989,6 +989,15 @@
       "accept": "I agree",
       "signOut": "Sign out",
       "failed": "Could not save your acceptance. Please try again."
+    },
+    "termsNotice": {
+      "title": "Our Terms of Service have changed",
+      "inForce": "Your present Terms stay in force until you accept the new ones, or until {{date}}.",
+      "read": "Read the new Terms",
+      "accept": "Accept",
+      "accepting": "Accepting…",
+      "later": "Later",
+      "failed": "We could not record your acceptance. Please try again."
     }
   },
   "modals": {
