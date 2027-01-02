@@ -157,13 +157,17 @@ describe('TermsNotice', () => {
     );
   });
 
-  it('shows nothing when the API has no notice, or cannot be read', async () => {
+  it('shows nothing when the API has no notice', async () => {
     getNotice.mockResolvedValue(null);
     await render();
+    expect(getNotice).toHaveBeenCalledTimes(1);
     expect(container.textContent).toBe('');
+  });
 
+  it('shows nothing when the API cannot be read', async () => {
     getNotice.mockRejectedValue(new Error('404'));
     await render();
+    expect(getNotice).toHaveBeenCalledTimes(1);
     expect(container.textContent).toBe('');
   });
 
@@ -285,21 +289,33 @@ describe('TermsNotice', () => {
 describe.each(languages.map(({ code }) => code))(
   'the notice in locale %s',
   (code) => {
-    const load = (language: string) =>
-      JSON.parse(
-        fs.readFileSync(
-          path.join(__dirname, '..', 'i18n', 'locales', `${language}.json`),
-          'utf8',
-        ),
-      ).page.termsNotice;
+    it('has every string on the screen, with the date in the sentence', async () => {
+      const { title, inForce, read, accept, accepting, later, failed } =
+        loadStrings(code);
+      mockLanguage.current = code;
+      mockStrings.current = loadStrings(code);
+      const date = new Intl.DateTimeFormat(code, {
+        dateStyle: 'long',
+        timeZone: 'UTC',
+      }).format(new Date(notice.appliesFrom));
+      let fail: () => void = () => undefined;
+      answer.mockReturnValue(
+        new Promise<void>((_, reject) => (fail = () => reject(new Error()))),
+      );
 
-    it('has every string, with the date in the sentence', () => {
-      const strings = load(code);
-      expect(Object.keys(strings)).toEqual(Object.keys(load('en')));
-      for (const text of Object.values(strings) as string[]) {
-        expect(text.trim()).not.toBe('');
+      await render();
+      const shown = [title, inForce.replace('{{date}}', date), read, accept];
+      for (const text of [...shown, later]) {
+        expect(text).toBeTruthy();
+        expect(container.textContent).toContain(text);
       }
-      expect(strings.inForce).toContain('{{date}}');
+      expect(inForce).toContain('{{date}}');
+
+      await click('terms-notice-accept');
+      expect(byTestId('terms-notice-accept')?.textContent).toBe(accepting);
+      await act(async () => fail());
+      expect(byTestId('terms-notice-failed')?.textContent).toBe(failed);
+      expect(failed).toBeTruthy();
     });
   },
 );
