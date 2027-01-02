@@ -1,4 +1,4 @@
-/** How many days after a person first saw the notice the new Terms apply to them. */
+/** The full days a person has to read the new Terms. The day they first saw the notice comes on top. */
 export const TERMS_NOTICE_DAYS = 30;
 
 /** How many days "Later" hides the notice. */
@@ -69,6 +69,17 @@ export function readTermsNoticeSettings(env: Environment = process.env): {
 
   if (invalid.length) return { config: null, invalid };
   return { config: { version, publishedAt, url }, invalid: [] };
+}
+
+/**
+ * The version the operator names, whatever the other two settings say: a date that has not come, or is mistyped, must
+ * not cost people their 30 days. Null when no valid version is set.
+ */
+export function namedTermsVersion(
+  env: Environment = process.env,
+): string | null {
+  const version = read(env, VERSION);
+  return VERSION_FORMAT.test(version) ? version : null;
 }
 
 /** What is announced right now: null while the notice is off or its date has not come. */

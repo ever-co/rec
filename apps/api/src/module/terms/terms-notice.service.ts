@@ -5,9 +5,16 @@ import {
   Logger,
 } from '@nestjs/common';
 import * as admin from 'firebase-admin';
-import { compareVersions, sha256Hex } from 'terms-acceptance';
+import {
+  compareVersions,
+  sha256Hex,
+  type AcceptanceRecord,
+} from 'terms-acceptance';
 import { FIREBASE_ADMIN } from '../firebase/firebase.constants';
-import { TermsAcceptanceService } from './terms-acceptance.service';
+import {
+  SIGN_UP_METHOD,
+  TermsAcceptanceService,
+} from './terms-acceptance.service';
 import { TERMS_OF_SERVICE_ID } from './terms-acceptance.corpus';
 import {
   TERMS_NOTICE_DAYS,
@@ -47,11 +54,18 @@ const addDays = (moment: string, days: number): string => {
   return date.toISOString();
 };
 
+/** From midnight UTC, so that the day the notice names is the moment the new Terms apply, in every product. */
+const termsApplyFrom = (firstShownAt: string): string => {
+  const startOfDay = new Date(firstShownAt);
+  startOfDay.setUTCHours(0, 0, 0, 0);
+  return addDays(startOfDay.toISOString(), TERMS_NOTICE_DAYS + 1);
+};
+
 /**
  * The notice that tells an existing account about new Terms of Service.
  *
- * It blocks nothing. The new Terms apply to a person once they accept them here, or
- * {@link TERMS_NOTICE_DAYS} days after the notice was first on their screen. Off unless the three
+ * It blocks nothing. The new Terms apply to a person once they accept them here, or once
+ * {@link TERMS_NOTICE_DAYS} full days (UTC) have passed since the day they first saw it. Off unless the three
  * `TERMS_UPDATE_NOTICE_*` settings are valid: a self-hosted installation never shows its users the Terms of
  * somebody else's service.
  */
@@ -82,7 +96,7 @@ export class TermsNoticeService {
     // The blocking dialog is open then: it asks for the documents first, and the notice comes after it.
     const status = await this.termsAcceptanceService.status(uid);
     if (status.blocking.length) return null;
-    if (await this.acceptedElsewhere(uid, terms)) return null;
+    if (await this.isUnderNewTerms(uid, terms)) return null;
 
     return this.toNotice(terms, row);
   }
@@ -135,21 +149,29 @@ export class TermsNoticeService {
   private isSettled(row: TermsNoticeRow): boolean {
     const now = new Date().toISOString();
     const isHidden = row.hiddenUntil !== null && row.hiddenUntil > now;
-    const isInForce = addDays(row.firstShownAt, TERMS_NOTICE_DAYS) <= now;
+    const isInForce = termsApplyFrom(row.firstShownAt) <= now;
     return row.acceptedAt !== null || isHidden || isInForce;
   }
 
-  /** An account that signed up with this version, or a later one, has nothing to be told. */
-  private async acceptedElsewhere(
+  /**
+   * Whether the new Terms apply to this account already: it accepted them, or a later version, or it signed up once
+   * they were published. The record of a sign-up names the version of the package, which an operator who announces
+   * other Terms does not publish, so for a sign-up the moment counts as well.
+   */
+  private async isUnderNewTerms(
     uid: string,
-    { version }: TermsNoticeConfig,
+    { version, publishedAt }: TermsNoticeConfig,
   ): Promise<boolean> {
+    const hasNewVersion = (record: AcceptanceRecord) =>
+      compareVersions(record.version, version) >= 0;
+    const isLaterSignUp = (record: AcceptanceRecord) =>
+      record.method === SIGN_UP_METHOD &&
+      new Date(record.acceptedAt) >= publishedAt;
+
     const records = await this.termsAcceptanceService.history(uid);
-    return records.some(
-      (record) =>
-        record.documentId === TERMS_OF_SERVICE_ID &&
-        compareVersions(record.version, version) >= 0,
-    );
+    return records
+      .filter(({ documentId }) => documentId === TERMS_OF_SERVICE_ID)
+      .some((record) => hasNewVersion(record) || isLaterSignUp(record));
   }
 
   /** The announced Terms, if they are the version the person was shown: a tab left open may hold an older one. */
@@ -173,7 +195,7 @@ export class TermsNoticeService {
       version,
       url,
       firstShownAt,
-      appliesFrom: addDays(countsFrom, TERMS_NOTICE_DAYS),
+      appliesFrom: termsApplyFrom(countsFrom),
     };
   }
 

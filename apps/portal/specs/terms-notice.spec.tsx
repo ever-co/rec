@@ -71,7 +71,7 @@ const notice = {
   version: '2.0.0',
   url: 'https://example.com/terms',
   firstShownAt: null,
-  appliesFrom: '2030-03-02T23:30:00.000Z',
+  appliesFrom: '2030-03-02T00:00:00.000Z',
 };
 
 const loadStrings = (language: string): Record<string, string> =>
@@ -92,11 +92,12 @@ const nextFrame = () =>
   act(async () => {
     await new Promise((resolve) => requestAnimationFrame(resolve));
   });
+/** What the status of each user said, before the notice is on the page. */
+let announced: Record<string, boolean>;
 const render = async (element = <TermsNotice />) => {
+  const swr = { provider: () => new Map(), fallback: announced };
   await act(async () => {
-    root.render(
-      <SWRConfig value={{ provider: () => new Map() }}>{element}</SWRConfig>,
-    );
+    root.render(<SWRConfig value={swr}>{element}</SWRConfig>);
   });
   await nextFrame();
 };
@@ -139,12 +140,13 @@ beforeEach(() => {
   mockUser.current = { id: 'uid-1' };
   mockLanguage.current = 'en';
   mockStrings.current = null;
+  announced = { 'terms-announced:uid-1': true, 'terms-announced:uid-2': true };
   getNotice.mockResolvedValue(notice);
   // First on the screen the day after it was read: the API answers the later day.
   markShown.mockResolvedValue({
     ...notice,
     firstShownAt: '2030-02-01T08:00:00.000Z',
-    appliesFrom: '2030-03-03T08:00:00.000Z',
+    appliesFrom: '2030-03-03T00:00:00.000Z',
   });
   answer.mockResolvedValue(undefined);
   (globalThis as any).IntersectionObserver = class {
@@ -202,6 +204,16 @@ describe('TermsNotice', () => {
     mockUser.current = null;
     await render();
     expect(getNotice).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['nothing is announced', { 'terms-announced:uid-1': false }],
+    ['the status is not known', {}],
+  ])('asks nothing while %s', async (_case, status) => {
+    announced = status;
+    await render();
+    expect(getNotice).not.toHaveBeenCalled();
+    expect(container.textContent).toBe('');
   });
 
   it('names the day the new Terms apply, and links to them', async () => {
@@ -285,6 +297,52 @@ describe('TermsNotice', () => {
     expect(answer).toHaveBeenCalledWith('later', '2.0.0');
   });
 
+  it.each(['terms-notice-accept', 'terms-notice-later'])(
+    'keeps the focus right before the page after %s',
+    async (button) => {
+      await render();
+      const region = byTestId('terms-notice')?.parentElement;
+      byTestId(button)?.focus();
+
+      await click(button);
+
+      expect(byTestId('terms-notice')).toBeNull();
+      expect(document.activeElement).toBe(region);
+    },
+  );
+
+  it('leaves the focus alone when the person moved on while it was saved', async () => {
+    let stored: () => void = () => undefined;
+    answer.mockReturnValue(new Promise<void>((resolve) => (stored = resolve)));
+    const page = (
+      <>
+        <TermsNotice />
+        <input data-testid="search" />
+      </>
+    );
+    await render(page);
+    await click('terms-notice-accept');
+    byTestId('search')?.focus();
+
+    await act(async () => stored());
+
+    expect(byTestId('terms-notice')).toBeNull();
+    expect(document.activeElement).toBe(byTestId('search'));
+  });
+
+  it('keeps the focus right before the page when it was answered on another device', async () => {
+    await render();
+    const region = byTestId('terms-notice')?.parentElement;
+    byTestId('terms-notice-accept')?.focus();
+
+    getNotice.mockResolvedValue(null);
+    endHour();
+    await comeBackToTab(10);
+
+    expect(byTestId('terms-notice')).toBeNull();
+    expect(document.activeElement).toBe(region);
+  });
+
   it('stays away when the first showing is answered after "Later"', async () => {
     const answerShown = holdShownAnswer();
     await render();
@@ -308,6 +366,21 @@ describe('TermsNotice', () => {
 
     expect(getNotice).toHaveBeenCalledTimes(2);
     expect(byTestId('terms-notice')).toBeNull();
+  });
+
+  it('leaves the notice of one user alone when another one accepted late', async () => {
+    let stored: () => void = () => undefined;
+    answer.mockReturnValue(new Promise<void>((resolve) => (stored = resolve)));
+    await render();
+    await click('terms-notice-accept');
+
+    mockUser.current = { id: 'uid-2' };
+    await render();
+    byTestId('terms-notice-later')?.focus();
+    await act(async () => stored());
+
+    expect(byTestId('terms-notice')).not.toBeNull();
+    expect(document.activeElement).toBe(byTestId('terms-notice-later'));
   });
 
   it('does not go back to an older version with a late answer', async () => {

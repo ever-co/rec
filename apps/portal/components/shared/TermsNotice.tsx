@@ -1,7 +1,7 @@
 import { FC, useCallback, useEffect, useRef, useState } from 'react';
 import { RootStateOrAny, useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
-import useSWR from 'swr';
+import useSWR, { useSWRConfig } from 'swr';
 import { ITermsNotice } from 'app/interfaces/ITermsAcceptance';
 import {
   answerTermsNoticeAPI,
@@ -9,6 +9,7 @@ import {
   markTermsNoticeShownAPI,
 } from 'app/services/api/auth';
 import { Button } from 'components/ui/button';
+import { useTermsAnnounced } from 'hooks/useTermsAnnounced';
 import { activeLanguage } from 'i18n/direction';
 
 /** The share of the title that has to be on the screen for the notice to count as shown. */
@@ -74,6 +75,7 @@ const TermsNoticeBand: FC<ITermsNoticeBandProps> = ({ notice, onChange }) => {
     answerTermsNoticeAPI('later', version).catch(() => undefined);
   };
 
+  // The new Terms apply from midnight UTC: in the reader's own time zone it could name the day before.
   const date = new Intl.DateTimeFormat(activeLanguage(i18n), {
     dateStyle: 'long',
     timeZone: 'UTC',
@@ -139,6 +141,18 @@ const TermsNoticeBand: FC<ITermsNoticeBandProps> = ({ notice, onChange }) => {
 };
 
 /**
+ * The buttons of the notice go away with it, and the browser then starts again at the top of the page. This keeps the
+ * focus where the notice was, right before the page, unless the person has moved on to something else.
+ */
+const keepFocusAt = (region: HTMLElement | null) => {
+  const isElsewhere = document.activeElement !== document.body;
+  if (isElsewhere) return;
+  region?.focus({ preventScroll: true });
+};
+
+const noticeKey = (userId: string | undefined) => ['terms-notice', userId];
+
+/**
  * Tells an account about new Terms of Service, above the page, with a link and a button to accept them.
  *
  * It blocks nothing. The API decides whether there is a notice, and keeps when it was first shown, put off or
@@ -148,24 +162,40 @@ const TermsNotice: FC = () => {
   const userId: string | undefined = useSelector(
     (state: RootStateOrAny) => state.auth?.user?.id,
   );
+  const region = useRef<HTMLDivElement>(null);
+  const { isAnnounced } = useTermsAnnounced(userId);
   // Every page mounts its own layout: the cache keeps the notice in place from one page to the next. After an hour
   // the next page, or coming back to the tab, asks again: "Later" is over after a few days, and the person may have
   // answered on another device.
-  const { data: notice, mutate } = useSWR(
-    userId ? ['terms-notice', userId] : null,
+  const { data: notice } = useSWR(
+    isAnnounced ? noticeKey(userId) : null,
     () => getTermsNoticeAPI(),
     { dedupingInterval: ONE_HOUR_MS, shouldRetryOnError: false },
   );
+  const { mutate } = useSWRConfig();
+  // An answer can come after somebody else signed in: it belongs to the person whose notice it was.
   const setNotice = useCallback(
     (next: ITermsNotice | null) => {
-      mutate(next, false);
+      mutate(noticeKey(userId), next, false);
     },
-    [mutate],
+    [mutate, userId],
   );
+
+  const shownTo = useRef<string>();
+  useEffect(() => {
+    const isGone = !notice && !!userId && shownTo.current === userId;
+    shownTo.current = notice ? userId : undefined;
+    if (isGone) keepFocusAt(region.current);
+  }, [notice, userId]);
 
   // Always in the page, so that a screen reader hears the notice, or an error, when it appears.
   return (
-    <div aria-live="polite" className="tw-shrink-0">
+    <div
+      ref={region}
+      tabIndex={-1}
+      aria-live="polite"
+      className="tw-shrink-0 tw-outline-none"
+    >
       {notice && (
         <TermsNoticeBand key={userId} notice={notice} onChange={setNotice} />
       )}

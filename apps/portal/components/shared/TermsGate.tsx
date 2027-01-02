@@ -8,6 +8,7 @@ import { signOut } from 'app/services/auth';
 import { ITermsStatus } from 'app/interfaces/ITermsAcceptance';
 import AuthAC from 'store/auth/actions/AuthAC';
 import { legalDocumentUrl } from 'app/services/helpers/legalDocumentUrl';
+import { useTermsAnnounced } from 'hooks/useTermsAnnounced';
 import { panelRoutes, preRoutes } from 'components/_routes';
 
 /**
@@ -42,6 +43,7 @@ const TermsGate: FC = () => {
   const [status, setStatus] = useState<ITermsStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { setAnnounced } = useTermsAnnounced(userId);
   const locale = (i18n?.language || 'en').split('-')[0];
   // Who and which locale a response belongs to: a reply that arrives after a sign-out, a different sign-in or a
   // language switch must not open or close the dialog for the new session.
@@ -50,9 +52,12 @@ const TermsGate: FC = () => {
   currentKey.current = sessionKey;
   const applyFor = useCallback(
     (key: string) => (next: unknown) => {
-      if (currentKey.current === key) setStatus(asStatus(next));
+      if (currentKey.current !== key) return;
+      const nextStatus = asStatus(next);
+      setStatus(nextStatus);
+      if (nextStatus) setAnnounced(nextStatus.announced === true);
     },
-    [],
+    [setAnnounced],
   );
 
   useEffect(() => {

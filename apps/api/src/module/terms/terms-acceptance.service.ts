@@ -19,7 +19,10 @@ import {
   corpus,
   getRequiredTermsDocuments,
 } from './terms-acceptance.corpus';
-import { announcedTerms } from './terms-notice.config';
+import { announcedTerms, namedTermsVersion } from './terms-notice.config';
+
+/** How a record says that the person accepted while signing up. */
+export const SIGN_UP_METHOD: AcceptanceMethod = 'signup-checkbox';
 
 /** One document a signup form says it displayed. */
 export interface ITermsAcceptanceClaim {
@@ -27,6 +30,12 @@ export interface ITermsAcceptanceClaim {
   version: string;
   sha256: string;
   locale: string;
+}
+
+/** What the signed-in person still has to accept. */
+export interface TermsStatus extends AcceptanceStatus {
+  /** Only there while new Terms are announced: the portal asks for the notice about them then, and not otherwise. */
+  announced?: true;
 }
 
 /**
@@ -169,7 +178,7 @@ export class TermsAcceptanceService {
     flow: 'email' | 'ever-id',
   ): Promise<boolean> {
     try {
-      await this.record(uid, claims, { method: 'signup-checkbox', ...context });
+      await this.record(uid, claims, { method: SIGN_UP_METHOD, ...context });
       return true;
     } catch (error) {
       this.reportUnrecorded(uid, flow, error);
@@ -197,30 +206,37 @@ export class TermsAcceptanceService {
    * accepted (a sign-up whose record failed, or an account from before the
    * checkbox was real) or a material new version. `notices` are minor changes.
    *
-   * New Terms that the notice announces are in `notices`, even a material version:
-   * the person has 30 days to read them, and a blocking dialog would take those away.
+   * The Terms version named in the settings of the notice is in `notices`, even a
+   * material one: the person has 30 days to read it, and a blocking dialog would take
+   * those away. So it is before the notice starts too, and when a wrong setting keeps it off.
    */
-  async status(uid: string, locale?: string): Promise<AcceptanceStatus> {
-    const status = await this.recorder.status(
+  async status(uid: string, locale?: string): Promise<TermsStatus> {
+    const recorded = await this.recorder.status(
       uid,
       this.getRequiredDocuments(locale),
     );
-    const terms = announcedTerms();
-    if (!terms) return status;
+    const status = this.leaveToNotice(recorded);
+    if (!announcedTerms()) return status;
+    return { ...status, announced: true };
+  }
 
-    const isAnnounced = (doc: PendingDocument) =>
+  private leaveToNotice(status: AcceptanceStatus): AcceptanceStatus {
+    const noticeVersion = namedTermsVersion();
+    if (!noticeVersion) return status;
+
+    const isForNotice = (doc: PendingDocument) =>
       doc.documentId === TERMS_OF_SERVICE_ID &&
-      doc.requiredVersion === terms.version &&
+      doc.requiredVersion === noticeVersion &&
       doc.reason === 'material-change';
-    const blocking = status.blocking.filter((doc) => !isAnnounced(doc));
-    const announced = status.blocking
-      .filter(isAnnounced)
+    const blocking = status.blocking.filter((doc) => !isForNotice(doc));
+    const forNotice = status.blocking
+      .filter(isForNotice)
       .map((doc) => ({ ...doc, blocking: false }));
     return {
       ...status,
       satisfied: blocking.length === 0,
       blocking,
-      notices: [...status.notices, ...announced],
+      notices: [...status.notices, ...forNotice],
     };
   }
 
@@ -264,7 +280,7 @@ export class TermsAcceptanceService {
     uid: string,
     claims: ITermsAcceptanceClaim[],
     context: { ip?: string | null; userAgent?: string | null },
-  ): Promise<AcceptanceStatus> {
+  ): Promise<TermsStatus> {
     this.assertClaimsArePublished(claims);
     // Each claim is checked against the documents required in its own locale, and recorded with the locale of
     // the text that was actually shown: when that locale has no published translation, the required set holds
@@ -305,12 +321,12 @@ export class TermsAcceptanceService {
     }
     // The answer is for the locale of the claims (the portal sends one: the locale of its dialog). A mixed batch
     // is never answered "satisfied" while one of its locales still has a document pending.
-    let answer: AcceptanceStatus | undefined;
+    let answer: TermsStatus | undefined;
     for (const claimLocale of claimLocales.length ? claimLocales : [undefined]) {
       const after = await this.status(uid, claimLocale);
       if (!answer || (answer.satisfied && !after.satisfied)) answer = after;
     }
-    return answer as AcceptanceStatus;
+    return answer as TermsStatus;
   }
 
   /** Every acceptance on file for a user, newest first, integrity-checked. */

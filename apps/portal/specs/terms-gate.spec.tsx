@@ -54,6 +54,7 @@ jest.mock('app/services/api/auth', () => ({
 
 import { acceptTermsAPI, getTermsStatusAPI } from 'app/services/api/auth';
 import TermsGate from '../components/shared/TermsGate';
+import { useTermsAnnounced } from '../hooks/useTermsAnnounced';
 
 // React 18.3 exports `act`; the pinned type definitions do not declare it yet.
 const act: (callback: () => void | Promise<void>) => Promise<void> = (
@@ -102,6 +103,29 @@ afterEach(async () => {
 });
 
 describe('TermsGate', () => {
+  it('says whether new Terms are announced, for the notice about them', async () => {
+    const Announced = () => (
+      <output>{String(useTermsAnnounced('uid-1').isAnnounced)}</output>
+    );
+    const page = (key: string) => (
+      <React.Fragment key={key}>
+        <TermsGate />
+        <Announced />
+      </React.Fragment>
+    );
+    const answerOf = async (key: string, status: object) => {
+      getStatus.mockResolvedValue(status);
+      await act(async () => root.render(page(key)));
+      return container.querySelector('output')?.textContent;
+    };
+
+    expect(await answerOf('first', { ...satisfied, announced: true })).toBe(
+      'true',
+    );
+    expect(await answerOf('second', satisfied)).toBe('false');
+    expect(getStatus).toHaveBeenCalledTimes(2);
+  });
+
   it('shows a dialog that cannot be dismissed when a document is outstanding', async () => {
     getStatus.mockResolvedValue({
       satisfied: false,
