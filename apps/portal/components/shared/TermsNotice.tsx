@@ -145,8 +145,7 @@ const TermsNoticeBand: FC<ITermsNoticeBandProps> = ({ notice, onChange }) => {
  * focus where the notice was, right before the page, unless the person has moved on to something else.
  */
 const keepFocusAt = (region: HTMLElement | null) => {
-  const focused = document.activeElement;
-  const isElsewhere = focused !== document.body && !region?.contains(focused);
+  const isElsewhere = document.activeElement !== document.body;
   if (isElsewhere) return;
   region?.focus({ preventScroll: true });
 };
@@ -173,11 +172,17 @@ const TermsNotice: FC = () => {
   );
   const setNotice = useCallback(
     (next: ITermsNotice | null) => {
-      if (!next) keepFocusAt(region.current);
       mutate(next, false);
     },
     [mutate],
   );
+
+  const shownTo = useRef<string>();
+  useEffect(() => {
+    const isGone = !notice && !!userId && shownTo.current === userId;
+    shownTo.current = notice ? userId : undefined;
+    if (isGone) keepFocusAt(region.current);
+  }, [notice, userId]);
 
   // Always in the page, so that a screen reader hears the notice, or an error, when it appears.
   return (

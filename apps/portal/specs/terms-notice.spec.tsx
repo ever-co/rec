@@ -330,6 +330,19 @@ describe('TermsNotice', () => {
     expect(document.activeElement).toBe(byTestId('search'));
   });
 
+  it('keeps the focus right before the page when it was answered on another device', async () => {
+    await render();
+    const region = byTestId('terms-notice')?.parentElement;
+    byTestId('terms-notice-accept')?.focus();
+
+    getNotice.mockResolvedValue(null);
+    endHour();
+    await comeBackToTab(10);
+
+    expect(byTestId('terms-notice')).toBeNull();
+    expect(document.activeElement).toBe(region);
+  });
+
   it('stays away when the first showing is answered after "Later"', async () => {
     const answerShown = holdShownAnswer();
     await render();
