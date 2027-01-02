@@ -8,12 +8,18 @@ import {
   type AcceptanceMethod,
   type AcceptanceRecord,
   type AcceptanceStatus,
+  type PendingDocument,
   type RequiredDocument,
 } from 'terms-acceptance';
 import { FirebaseAcceptanceAdapter } from 'terms-acceptance/firebase';
 import type { FirestoreLike } from 'terms-acceptance/firebase';
 import { FIREBASE_ADMIN } from '../firebase/firebase.constants';
-import { corpus, getRequiredTermsDocuments } from './terms-acceptance.corpus';
+import {
+  TERMS_OF_SERVICE_ID,
+  corpus,
+  getRequiredTermsDocuments,
+} from './terms-acceptance.corpus';
+import { announcedTerms } from './terms-notice.config';
 
 /** One document a signup form says it displayed. */
 export interface ITermsAcceptanceClaim {
@@ -190,9 +196,57 @@ export class TermsAcceptanceService {
    * `blocking` lists what they must accept before going on: a document never
    * accepted (a sign-up whose record failed, or an account from before the
    * checkbox was real) or a material new version. `notices` are minor changes.
+   *
+   * New Terms that the notice announces are in `notices`, even a material version:
+   * the person has 30 days to read them, and a blocking dialog would take those away.
    */
   async status(uid: string, locale?: string): Promise<AcceptanceStatus> {
-    return this.recorder.status(uid, this.getRequiredDocuments(locale));
+    const status = await this.recorder.status(
+      uid,
+      this.getRequiredDocuments(locale),
+    );
+    const terms = announcedTerms();
+    if (!terms) return status;
+
+    const isAnnounced = (doc: PendingDocument) =>
+      doc.documentId === TERMS_OF_SERVICE_ID &&
+      doc.requiredVersion === terms.version &&
+      doc.reason === 'material-change';
+    const blocking = status.blocking.filter((doc) => !isAnnounced(doc));
+    const announced = status.blocking
+      .filter(isAnnounced)
+      .map((doc) => ({ ...doc, blocking: false }));
+    return {
+      ...status,
+      satisfied: blocking.length === 0,
+      blocking,
+      notices: [...status.notices, ...announced],
+    };
+  }
+
+  /**
+   * Put an acceptance given in the notice about new Terms on file next to those of the sign-up, with the digest of
+   * the text. Does nothing when the published corpus holds another version of the Terms than the notice names:
+   * there is no digest to prove then, and the notice keeps its own record.
+   */
+  async recordFromNotice(
+    uid: string,
+    version: string,
+    context: { ip?: string | null; userAgent?: string | null },
+  ): Promise<void> {
+    const published = this.getRequiredDocuments().find(
+      (doc) => doc.documentId === TERMS_OF_SERVICE_ID,
+    );
+    if (published?.version !== version) return;
+
+    try {
+      await this.record(uid, [published], {
+        method: 'terms-notice',
+        ...context,
+      });
+    } catch (error) {
+      if (!(error instanceof DuplicateAcceptanceError)) throw error;
+    }
   }
 
   /**

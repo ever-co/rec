@@ -4,6 +4,9 @@ import type { CorpusIndex, RequiredDocument } from 'terms-acceptance';
 /** The product id this deployment publishes under in the legal corpus. */
 export const TERMS_PRODUCT = 'ever-rec';
 
+/** The Terms of Service in the corpus and in the acceptance records. */
+export const TERMS_OF_SERVICE_ID = `tos:${TERMS_PRODUCT}`;
+
 /**
  * Where the published texts are read: the Rec website serves each document at `/<document>`
  * (https://rec.so/tos, /privacy). The forms link there, so the person can open what they accept.

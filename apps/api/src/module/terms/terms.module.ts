@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TermsController } from './terms.controller';
 import { TermsAcceptanceService } from './terms-acceptance.service';
+import { TermsNoticeService } from './terms-notice.service';
 
 /**
  * Terms-of-service acceptance.
@@ -10,7 +11,7 @@ import { TermsAcceptanceService } from './terms-acceptance.service';
  */
 @Module({
   controllers: [TermsController],
-  providers: [TermsAcceptanceService],
-  exports: [TermsAcceptanceService],
+  providers: [TermsAcceptanceService, TermsNoticeService],
+  exports: [TermsAcceptanceService, TermsNoticeService],
 })
 export class TermsModule {}

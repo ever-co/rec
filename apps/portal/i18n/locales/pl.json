@@ -663,6 +663,15 @@
       "saving": "Zapisywanie zrzutów ekranu",
       "savingHint": "Format pliku, folder pobierania i linki Google Drive dla rozszerzenia przeglądarki",
       "savingPreferences": "Zapisywanie Preferencje"
+    },
+    "termsNotice": {
+      "title": "Nasze Warunki korzystania z usługi uległy zmianie",
+      "inForce": "Twoje obecne Warunki obowiązują do czasu zaakceptowania nowych lub do {{date}}.",
+      "read": "Przeczytaj nowe Warunki",
+      "accept": "Akceptuję",
+      "accepting": "Akceptowanie…",
+      "later": "Później",
+      "failed": "Nie udało się zapisać Twojej akceptacji. Spróbuj ponownie."
     }
   },
   "modals": {

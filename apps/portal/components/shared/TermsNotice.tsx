@@ -1,0 +1,176 @@
+import { FC, useCallback, useEffect, useRef, useState } from 'react';
+import { RootStateOrAny, useSelector } from 'react-redux';
+import { useTranslation } from 'react-i18next';
+import useSWR from 'swr';
+import { ITermsNotice } from 'app/interfaces/ITermsAcceptance';
+import {
+  answerTermsNoticeAPI,
+  getTermsNoticeAPI,
+  markTermsNoticeShownAPI,
+} from 'app/services/api/auth';
+import { Button } from 'components/ui/button';
+import { activeLanguage } from 'i18n/direction';
+
+/** The share of the title that has to be on the screen for the notice to count as shown. */
+const SHOWN_RATIO = 0.5;
+
+const ONE_HOUR_MS = 60 * 60 * 1000;
+
+interface ITermsNoticeBandProps {
+  notice: ITermsNotice;
+  onChange: (notice: ITermsNotice | null) => void;
+}
+
+const TermsNoticeBand: FC<ITermsNoticeBandProps> = ({ notice, onChange }) => {
+  const { t, i18n } = useTranslation();
+  const [state, setState] = useState<'idle' | 'saving' | 'failed'>('idle');
+  const title = useRef<HTMLHeadingElement>(null);
+  const { version, url, appliesFrom } = notice;
+  const isNew = notice.firstShownAt === null;
+
+  useEffect(() => {
+    if (!title.current || !isNew) return;
+
+    let isGone = false;
+    // The browser reports nothing for a tab in the background, so a notice nobody could see does not count.
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const isOnScreen = entries.some(
+          (entry) => entry.intersectionRatio >= SHOWN_RATIO,
+        );
+        if (!isOnScreen) return;
+        observer.disconnect();
+        // The 30 days start now, so the API answers the day that counts.
+        // If this is lost, the next page that shows the notice reports it again.
+        markTermsNoticeShownAPI(version)
+          .then((shown) => {
+            // A late answer must not bring back a notice that was put off or accepted.
+            if (!isGone) onChange(shown);
+          })
+          .catch(() => undefined);
+      },
+      { threshold: SHOWN_RATIO },
+    );
+    observer.observe(title.current);
+    return () => {
+      isGone = true;
+      observer.disconnect();
+    };
+  }, [isNew, version, onChange]);
+
+  const accept = async () => {
+    if (state === 'saving') return;
+    setState('saving');
+    try {
+      await answerTermsNoticeAPI('accept', version);
+      onChange(null);
+    } catch {
+      setState('failed');
+    }
+  };
+
+  const later = () => {
+    onChange(null);
+    answerTermsNoticeAPI('later', version).catch(() => undefined);
+  };
+
+  const date = new Intl.DateTimeFormat(activeLanguage(i18n), {
+    dateStyle: 'long',
+    timeZone: 'UTC',
+  }).format(new Date(appliesFrom));
+  const isSaving = state === 'saving';
+  let acceptLabel: 'accept' | 'accepting' = 'accept';
+  if (isSaving) acceptLabel = 'accepting';
+
+  return (
+    <section
+      aria-labelledby="terms-notice-title"
+      data-testid="terms-notice"
+      className="tw-flex tw-flex-col tw-gap-3 tw-border-0 tw-border-b tw-border-solid tw-border-border tw-bg-card tw-px-4 tw-py-3 md:tw-px-6 lg:tw-flex-row lg:tw-items-center lg:tw-justify-between lg:tw-gap-6"
+    >
+      <div className="tw-min-w-0 tw-text-sm tw-leading-5">
+        <h2
+          ref={title}
+          id="terms-notice-title"
+          className="tw-m-0 tw-text-sm tw-font-medium tw-leading-5 tw-text-foreground"
+        >
+          {t('page.termsNotice.title')}
+        </h2>
+        <p className="tw-m-0 tw-text-muted-foreground">
+          {t('page.termsNotice.inForce', { date })}{' '}
+          <a
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="tw-text-brand-text tw-underline tw-underline-offset-4"
+          >
+            {t('page.termsNotice.read')}
+          </a>
+        </p>
+        {state === 'failed' && (
+          <p
+            data-testid="terms-notice-failed"
+            className="tw-m-0 tw-text-destructive-text"
+          >
+            {t('page.termsNotice.failed')}
+          </p>
+        )}
+      </div>
+      <div className="tw-flex tw-shrink-0 tw-items-center tw-gap-2">
+        <Button
+          size="sm"
+          data-testid="terms-notice-accept"
+          aria-disabled={isSaving}
+          onClick={accept}
+        >
+          {t(`page.termsNotice.${acceptLabel}`)}
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          data-testid="terms-notice-later"
+          onClick={later}
+        >
+          {t('page.termsNotice.later')}
+        </Button>
+      </div>
+    </section>
+  );
+};
+
+/**
+ * Tells an account about new Terms of Service, above the page, with a link and a button to accept them.
+ *
+ * It blocks nothing. The API decides whether there is a notice, and keeps when it was first shown, put off or
+ * accepted. While it loads, and when it cannot be read, nothing is shown.
+ */
+const TermsNotice: FC = () => {
+  const userId: string | undefined = useSelector(
+    (state: RootStateOrAny) => state.auth?.user?.id,
+  );
+  // Every page mounts its own layout: the cache keeps the notice in place from one page to the next. After an hour
+  // the next page, or coming back to the tab, asks again: "Later" is over after a few days, and the person may have
+  // answered on another device.
+  const { data: notice, mutate } = useSWR(
+    userId ? ['terms-notice', userId] : null,
+    () => getTermsNoticeAPI(),
+    { dedupingInterval: ONE_HOUR_MS, shouldRetryOnError: false },
+  );
+  const setNotice = useCallback(
+    (next: ITermsNotice | null) => {
+      mutate(next, false);
+    },
+    [mutate],
+  );
+
+  // Always in the page, so that a screen reader hears the notice, or an error, when it appears.
+  return (
+    <div aria-live="polite" className="tw-shrink-0">
+      {notice && (
+        <TermsNoticeBand key={userId} notice={notice} onChange={setNotice} />
+      )}
+    </div>
+  );
+};
+
+export default TermsNotice;

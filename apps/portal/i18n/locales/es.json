@@ -663,6 +663,15 @@
       "saving": "Guardado de capturas",
       "savingHint": "Formato de archivo, carpeta de descargas y enlaces de Google Drive para la extensión del navegador",
       "savingPreferences": "Guardado Preferencias"
+    },
+    "termsNotice": {
+      "title": "Nuestros Términos de servicio han cambiado",
+      "inForce": "Sus Términos actuales siguen vigentes hasta que acepte los nuevos, o hasta el {{date}}.",
+      "read": "Leer los nuevos Términos",
+      "accept": "Aceptar",
+      "accepting": "Aceptando…",
+      "later": "Más tarde",
+      "failed": "No hemos podido registrar su aceptación. Inténtelo de nuevo."
     }
   },
   "modals": {
