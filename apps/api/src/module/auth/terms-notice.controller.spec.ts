@@ -58,6 +58,13 @@ describe('the routes of the notice about new Terms', () => {
     expect(service.pending).toHaveBeenCalledWith('uid-1');
   });
 
+  it('refuses to answer without a session', async () => {
+    const response = await request(app.getHttpServer()).get('/terms/notice');
+
+    expect(response.status).toBe(401);
+    expect(service.pending).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['shown', 'markShown', []],
     ['later', 'hide', []],
