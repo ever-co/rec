@@ -8,7 +8,7 @@
     "url": "https://ever.co"
   },
   "private": true,
-  "license": "AGPL-3.0",
+  "license": "Apache-2.0",
   "homepage": "https://rec.so",
   "scripts": {
     "dev": "next dev --port 4200",

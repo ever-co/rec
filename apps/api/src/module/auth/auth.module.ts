@@ -52,6 +52,7 @@ import { WorkflowFirebaseProfileFactory } from './services/update-user-profile/w
 import { UserProfileService } from './services/user-profile.service';
 import { UserService } from './services/user.service';
 import { TermsAccountController } from './terms-account.controller';
+import { TermsNoticeController } from './terms-notice.controller';
 
 @Module({
   imports: [
@@ -80,7 +81,7 @@ import { TermsAccountController } from './terms-account.controller';
     // is where the signup checkbox finally becomes a stored record.
     TermsModule,
   ],
-  controllers: [AuthController, TermsAccountController],
+  controllers: [AuthController, TermsAccountController, TermsNoticeController],
   providers: [
     // Main orchestrator service
     AuthOrchestratorService,

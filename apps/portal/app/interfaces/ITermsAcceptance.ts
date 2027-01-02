@@ -55,10 +55,23 @@ export interface ITermsPendingDocument {
   url?: string;
 }
 
+/** The notice about new Terms of Service (`GET /api/v1/terms/notice`). The dates are ISO strings. */
+export interface ITermsNotice {
+  version: string;
+  /** Where the new Terms can be read. */
+  url: string;
+  /** Null until the notice was on this person's screen. */
+  firstShownAt: string | null;
+  /** When the new Terms apply if the person does not accept them before: midnight UTC of the day to name. */
+  appliesFrom: string;
+}
+
 /** Whether the signed-in user has accepted what is required now. */
 export interface ITermsStatus {
   satisfied: boolean;
   blocking: ITermsPendingDocument[];
   notices: ITermsPendingDocument[];
   current: string[];
+  /** Only there while new Terms are announced. */
+  announced?: boolean;
 }

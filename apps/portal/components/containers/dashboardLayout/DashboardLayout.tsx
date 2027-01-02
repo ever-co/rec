@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import * as Dialog from '@radix-ui/react-dialog';
 import Sidebar from './Sidebar/Sidebar';
 import { useShell } from 'components/shell/ShellContext';
+import TermsNotice from 'components/shared/TermsNotice';
 import { useCreateWorkspace } from 'hooks/useCreateWorkspaceHandler';
 
 interface IProps {
@@ -95,6 +96,7 @@ const DashboardLayout: FC<IProps> = ({
 
       {/* The page panel */}
       <div className="tw-relative tw-flex tw-min-w-0 tw-flex-1 tw-flex-col tw-overflow-hidden tw-bg-background md:tw-my-2 md:tw-me-2 md:tw-rounded-xl md:tw-shadow-panel">
+        <TermsNotice />
         {children}
       </div>
     </div>

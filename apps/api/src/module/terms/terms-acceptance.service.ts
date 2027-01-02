@@ -8,12 +8,21 @@ import {
   type AcceptanceMethod,
   type AcceptanceRecord,
   type AcceptanceStatus,
+  type PendingDocument,
   type RequiredDocument,
 } from 'terms-acceptance';
 import { FirebaseAcceptanceAdapter } from 'terms-acceptance/firebase';
 import type { FirestoreLike } from 'terms-acceptance/firebase';
 import { FIREBASE_ADMIN } from '../firebase/firebase.constants';
-import { corpus, getRequiredTermsDocuments } from './terms-acceptance.corpus';
+import {
+  TERMS_OF_SERVICE_ID,
+  corpus,
+  getRequiredTermsDocuments,
+} from './terms-acceptance.corpus';
+import { announcedTerms, namedTermsVersion } from './terms-notice.config';
+
+/** How a record says that the person accepted while signing up. */
+export const SIGN_UP_METHOD: AcceptanceMethod = 'signup-checkbox';
 
 /** One document a signup form says it displayed. */
 export interface ITermsAcceptanceClaim {
@@ -21,6 +30,12 @@ export interface ITermsAcceptanceClaim {
   version: string;
   sha256: string;
   locale: string;
+}
+
+/** What the signed-in person still has to accept. */
+export interface TermsStatus extends AcceptanceStatus {
+  /** Only there while new Terms are announced: the portal asks for the notice about them then, and not otherwise. */
+  announced?: true;
 }
 
 /**
@@ -163,7 +178,7 @@ export class TermsAcceptanceService {
     flow: 'email' | 'ever-id',
   ): Promise<boolean> {
     try {
-      await this.record(uid, claims, { method: 'signup-checkbox', ...context });
+      await this.record(uid, claims, { method: SIGN_UP_METHOD, ...context });
       return true;
     } catch (error) {
       this.reportUnrecorded(uid, flow, error);
@@ -190,9 +205,64 @@ export class TermsAcceptanceService {
    * `blocking` lists what they must accept before going on: a document never
    * accepted (a sign-up whose record failed, or an account from before the
    * checkbox was real) or a material new version. `notices` are minor changes.
+   *
+   * The Terms version named in the settings of the notice is in `notices`, even a
+   * material one: the person has 30 days to read it, and a blocking dialog would take
+   * those away. So it is before the notice starts too, and when a wrong setting keeps it off.
    */
-  async status(uid: string, locale?: string): Promise<AcceptanceStatus> {
-    return this.recorder.status(uid, this.getRequiredDocuments(locale));
+  async status(uid: string, locale?: string): Promise<TermsStatus> {
+    const recorded = await this.recorder.status(
+      uid,
+      this.getRequiredDocuments(locale),
+    );
+    const status = this.leaveToNotice(recorded);
+    if (!announcedTerms()) return status;
+    return { ...status, announced: true };
+  }
+
+  private leaveToNotice(status: AcceptanceStatus): AcceptanceStatus {
+    const noticeVersion = namedTermsVersion();
+    if (!noticeVersion) return status;
+
+    const isForNotice = (doc: PendingDocument) =>
+      doc.documentId === TERMS_OF_SERVICE_ID &&
+      doc.requiredVersion === noticeVersion &&
+      doc.reason === 'material-change';
+    const blocking = status.blocking.filter((doc) => !isForNotice(doc));
+    const forNotice = status.blocking
+      .filter(isForNotice)
+      .map((doc) => ({ ...doc, blocking: false }));
+    return {
+      ...status,
+      satisfied: blocking.length === 0,
+      blocking,
+      notices: [...status.notices, ...forNotice],
+    };
+  }
+
+  /**
+   * Put an acceptance given in the notice about new Terms on file next to those of the sign-up, with the digest of
+   * the text. Does nothing when the published corpus holds another version of the Terms than the notice names:
+   * there is no digest to prove then, and the notice keeps its own record.
+   */
+  async recordFromNotice(
+    uid: string,
+    version: string,
+    context: { ip?: string | null; userAgent?: string | null },
+  ): Promise<void> {
+    const published = this.getRequiredDocuments().find(
+      (doc) => doc.documentId === TERMS_OF_SERVICE_ID,
+    );
+    if (published?.version !== version) return;
+
+    try {
+      await this.record(uid, [published], {
+        method: 'terms-notice',
+        ...context,
+      });
+    } catch (error) {
+      if (!(error instanceof DuplicateAcceptanceError)) throw error;
+    }
   }
 
   /**
@@ -210,7 +280,7 @@ export class TermsAcceptanceService {
     uid: string,
     claims: ITermsAcceptanceClaim[],
     context: { ip?: string | null; userAgent?: string | null },
-  ): Promise<AcceptanceStatus> {
+  ): Promise<TermsStatus> {
     this.assertClaimsArePublished(claims);
     // Each claim is checked against the documents required in its own locale, and recorded with the locale of
     // the text that was actually shown: when that locale has no published translation, the required set holds
@@ -251,12 +321,12 @@ export class TermsAcceptanceService {
     }
     // The answer is for the locale of the claims (the portal sends one: the locale of its dialog). A mixed batch
     // is never answered "satisfied" while one of its locales still has a document pending.
-    let answer: AcceptanceStatus | undefined;
+    let answer: TermsStatus | undefined;
     for (const claimLocale of claimLocales.length ? claimLocales : [undefined]) {
       const after = await this.status(uid, claimLocale);
       if (!answer || (answer.satisfied && !after.satisfied)) answer = after;
     }
-    return answer as AcceptanceStatus;
+    return answer as TermsStatus;
   }
 
   /** Every acceptance on file for a user, newest first, integrity-checked. */

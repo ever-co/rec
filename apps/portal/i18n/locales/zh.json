@@ -663,6 +663,15 @@
       "saving": "保存截图",
       "savingHint": "浏览器扩展的文件格式、下载文件夹和 Google 云端硬盘链接",
       "savingPreferences": "保存 偏好设置"
+    },
+    "termsNotice": {
+      "title": "我们的服务条款已更新",
+      "inForce": "在您接受新条款之前，您现有的条款继续有效，最迟至{{date}}。",
+      "read": "阅读新条款",
+      "accept": "接受",
+      "accepting": "正在接受…",
+      "later": "稍后",
+      "failed": "未能记录您的接受。请重试。"
     }
   },
   "modals": {
